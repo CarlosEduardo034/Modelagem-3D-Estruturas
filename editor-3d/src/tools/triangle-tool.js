@@ -1,0 +1,503 @@
+import * as THREE from 'three';
+import { definirDadosObjeto } from '../systems/object-data.js';
+
+export function criarFerramentaTriangulo(
+    scene,
+    camera,
+    renderer,
+    sistemaSuperficies
+) {
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+
+    const secaoPadrao = 0.15;
+    const alturaMinima = 0.5;
+
+    const plano = new THREE.Plane(
+        new THREE.Vector3(0, 1, 0),
+        0
+    );
+
+    const materialPreview = new THREE.MeshStandardMaterial({
+        color: 0x2196f3,
+        transparent: true,
+        opacity: 0.5,
+        depthWrite: false
+    });
+
+    const materialFinal = new THREE.MeshStandardMaterial({
+        color: 0xe0e0e0
+    });
+
+    let ativa = false;
+    let etapaCriacao = 0;
+    let rotacionado = false;
+
+    let pontoInicial = null;
+    let pontoFinal = null;
+
+    let nivelBase = 0;
+    let alturaReferenciaMouse = 0;
+    let altura = alturaMinima;
+
+    let previews = [];
+
+    const indicador = new THREE.ArrowHelper(
+        new THREE.Vector3(0, -1, 0),
+        new THREE.Vector3(0, 0, 0),
+        0.8,
+        0x1976d2,
+        0.25,
+        0.15
+    );
+
+    indicador.visible = false;
+    scene.add(indicador);
+
+    function ajustarGrade(valor) {
+        return Math.round(valor * 2) / 2;
+    }
+
+    function atualizarMouse(event) {
+        const rect = renderer.domElement.getBoundingClientRect();
+
+        mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(mouse, camera);
+    }
+
+    function obterPontaProxima(event) {
+        const rect = renderer.domElement.getBoundingClientRect();
+
+        let melhorPonta = null;
+        let menorDistancia = 18;
+
+        scene.updateMatrixWorld(true);
+        camera.updateMatrixWorld(true);
+
+        scene.traverse((objeto) => {
+            if (!objeto.isMesh ||
+                objeto.userData.tipo !== 'viga'
+            ) {
+                return;
+            }
+
+            const pontos = [
+                objeto.userData.pontoInicial,
+                objeto.userData.pontoFinal
+            ];
+
+            pontos.forEach((dadosPonto) => {
+                if (!dadosPonto) return;
+
+                const ponto = new THREE.Vector3(...dadosPonto);
+                const projetado = ponto.clone().project(camera);
+
+                if (projetado.z < -1 || projetado.z > 1) return;
+
+                const x = rect.left + (projetado.x + 1) * rect.width / 2;
+                const y = rect.top + (1 - projetado.y) * rect.height / 2;
+
+                const distancia = Math.hypot(
+                    event.clientX - x,
+                    event.clientY - y
+                );
+
+                if (distancia < menorDistancia) {
+                    menorDistancia = distancia;
+                    melhorPonta = ponto;
+                }
+            });
+        });
+
+        return melhorPonta;
+    }
+
+    function obterPosicao(event) {
+        atualizarMouse(event);
+
+        plano.constant = -nivelBase;
+
+        const intersecao = raycaster.ray.intersectPlane(
+            plano,
+            new THREE.Vector3()
+        );
+
+        if (!intersecao) return null;
+
+        return new THREE.Vector3(
+            ajustarGrade(intersecao.x),
+            nivelBase,
+            ajustarGrade(intersecao.z)
+        );
+    }
+
+    function calcularAltura(event) {
+        const diferenca = alturaReferenciaMouse - event.clientY;
+
+        return Math.max(
+            alturaMinima,
+            ajustarGrade(diferenca * 0.02)
+        );
+    }
+
+    function criarRipa(inicio, fim, material) {
+        const direcao = fim.clone().sub(inicio);
+        const comprimento = direcao.length();
+
+        if (comprimento === 0) return null;
+
+        const geometria = new THREE.BoxGeometry(
+            comprimento,
+            secaoPadrao,
+            secaoPadrao
+        );
+
+        const ripa = new THREE.Mesh(geometria, material);
+
+        ripa.position.copy(
+            inicio.clone().add(fim).multiplyScalar(0.5)
+        );
+
+        direcao.normalize();
+
+        ripa.quaternion.setFromUnitVectors(
+            new THREE.Vector3(1, 0, 0),
+            direcao
+        );
+
+        return ripa;
+    }
+
+    function obterPontosTriangulo(alturaAtual) {
+        const A = pontoInicial.clone();
+        const B = pontoFinal.clone();
+
+        const C = B.clone();
+        C.y += alturaAtual;
+
+        return { A, B, C };
+    }
+
+    function inverterOrientacao() {
+        if (!pontoInicial || !pontoFinal) return;
+
+        const diferenca = pontoFinal.clone().sub(pontoInicial);
+
+        pontoFinal.set(
+            pontoInicial.x - diferenca.x,
+            nivelBase,
+            pontoInicial.z - diferenca.z
+        );
+    }
+
+    function removerPreviews() {
+        previews.forEach((objeto) => {
+            scene.remove(objeto);
+            objeto.geometry.dispose();
+        });
+
+        previews = [];
+    }
+
+    function atualizarPreview() {
+        removerPreviews();
+
+        if (!pontoInicial || !pontoFinal) return;
+
+        const { A, B, C } = obterPontosTriangulo(altura);
+
+        const pecas = [
+            [A, B],
+            [B, C],
+            [C, A]
+        ];
+
+        pecas.forEach(([inicio, fim]) => {
+            const ripa = criarRipa(
+                inicio,
+                fim,
+                materialPreview
+            );
+
+            if (!ripa) return;
+
+            previews.push(ripa);
+            scene.add(ripa);
+        });
+
+        indicador.position.set(
+            C.x,
+            C.y + 0.83,
+            C.z
+        );
+
+        indicador.visible = true;
+    }
+
+    function finalizarRipa(inicio, fim) {
+        const ripa = criarRipa(
+            inicio,
+            fim,
+            materialFinal.clone()
+        );
+
+        if (!ripa) return;
+
+        ripa.castShadow = true;
+        ripa.receiveShadow = true;
+
+        scene.add(ripa);
+
+        const comprimento = inicio.distanceTo(fim);
+
+        definirDadosObjeto(ripa, {
+            tipo: 'viga',
+            nivelBase: inicio.y,
+
+            dimensoes: {
+                comprimento,
+                largura: secaoPadrao,
+                altura: secaoPadrao,
+                espessura: secaoPadrao
+            },
+
+            propriedades: {
+                material: 'estrutura'
+            }
+        });
+
+        ripa.userData.pontoInicial = inicio.toArray();
+        ripa.userData.pontoFinal = fim.toArray();
+        ripa.userData.comprimento = comprimento;
+        ripa.userData.espessura = secaoPadrao;
+    }
+
+    function finalizarTriangulo() {
+        const { A, B, C } = obterPontosTriangulo(altura);
+
+        // Base
+        finalizarRipa(A, B);
+
+        // Montante vertical
+        finalizarRipa(B, C);
+
+        // Diagonal
+        finalizarRipa(C, A);
+
+        limparCriacao();
+    }
+
+    function limparCriacao() {
+        etapaCriacao = 0;
+
+        pontoInicial = null;
+        pontoFinal = null;
+        rotacionado = false;
+
+        nivelBase = 0;
+        altura = alturaMinima;
+
+        removerPreviews();
+        indicador.visible = false;
+    }
+
+    function aoMoverMouse(event) {
+        if (!ativa) return;
+
+        // Primeira etapa: escolher o ponto inicial
+        if (etapaCriacao === 0) {
+            const ponta = obterPontaProxima(event);
+
+            if (ponta) {
+                indicador.position.copy(ponta);
+                indicador.position.y += 0.83;
+                indicador.visible = true;
+                return;
+            }
+
+            const superficie = sistemaSuperficies.detectar(event);
+
+            if (!superficie) {
+                indicador.visible = false;
+                return;
+            }
+
+            indicador.position.set(
+                ajustarGrade(superficie.ponto.x),
+                superficie.nivelBase + 0.83,
+                ajustarGrade(superficie.ponto.z)
+            );
+
+            indicador.visible = true;
+            return;
+        }
+
+        // Segunda etapa: escolher o comprimento e a direção da base
+        if (etapaCriacao === 1) {
+            const ponta = obterPontaProxima(event);
+            const posicaoOriginal = ponta || obterPosicao(event);
+
+            if (!posicaoOriginal) return;
+
+            const posicao = posicaoOriginal.clone();
+
+            if (rotacionado) {
+                posicao.x = pontoInicial.x - (posicaoOriginal.x - pontoInicial.x);
+                posicao.z = pontoInicial.z - (posicaoOriginal.z - pontoInicial.z);
+            }
+
+            indicador.position.copy(posicao);
+            indicador.position.y += 0.83;
+            indicador.visible = true;
+
+            const distancia = Math.hypot(
+                posicao.x - pontoInicial.x,
+                posicao.z - pontoInicial.z
+            );
+
+            if (distancia > 0) {
+                const base = posicao.clone();
+                base.y = nivelBase;
+
+                pontoFinal = base;
+                altura = alturaMinima;
+                atualizarPreview();
+            }
+
+            return;
+        }
+
+        // Terceira etapa: escolher a altura
+        if (etapaCriacao === 2) {
+            altura = calcularAltura(event);
+            atualizarPreview();
+        }
+    }
+
+    function aoClicar(event) {
+        if (!ativa || event.button !== 0) return;
+
+        // Primeiro clique
+        if (etapaCriacao === 0) {
+            const ponta = obterPontaProxima(event);
+
+            if (ponta) {
+                pontoInicial = ponta.clone();
+                nivelBase = pontoInicial.y;
+            } else {
+                const superficie = sistemaSuperficies.detectar(event);
+
+                if (!superficie) return;
+
+                nivelBase = superficie.nivelBase;
+
+                pontoInicial = new THREE.Vector3(
+                    ajustarGrade(superficie.ponto.x),
+                    nivelBase,
+                    ajustarGrade(superficie.ponto.z)
+                );
+            }
+
+            etapaCriacao = 1;
+            return;
+        }
+
+        // Segundo clique
+        if (etapaCriacao === 1) {
+            const ponta = obterPontaProxima(event);
+            const posicaoOriginal = ponta || obterPosicao(event);
+
+            if (!posicaoOriginal) return;
+
+            const posicao = posicaoOriginal.clone();
+
+            if (rotacionado) {
+                posicao.x = pontoInicial.x - (posicaoOriginal.x - pontoInicial.x);
+                posicao.z = pontoInicial.z - (posicaoOriginal.z - pontoInicial.z);
+            }
+
+            const distancia = Math.hypot(
+                posicao.x - pontoInicial.x,
+                posicao.z - pontoInicial.z
+            );
+
+            if (distancia === 0) return;
+
+            pontoFinal = posicao.clone();
+            pontoFinal.y = nivelBase;
+
+            alturaReferenciaMouse = event.clientY;
+            altura = alturaMinima;
+
+            etapaCriacao = 2;
+            atualizarPreview();
+            return;
+        }
+
+        // Terceiro clique
+        if (etapaCriacao === 2) {
+            altura = calcularAltura(event);
+            finalizarTriangulo();
+        }
+    }
+
+    function ativar(valor) {
+        ativa = valor;
+
+        if (!valor) {
+            limparCriacao();
+        }
+    }
+    window.addEventListener('keydown', (event) => {
+        if (!ativa || event.code !== 'Space' || event.repeat) return;
+
+        event.preventDefault();
+
+        rotacionado = !rotacionado;
+
+        // Se já estiver definindo a base
+        if (etapaCriacao === 1 && pontoFinal) {
+            inverterOrientacao();
+            atualizarPreview();
+        }
+
+        // Se já estiver definindo a altura
+        if (etapaCriacao === 2) {
+            inverterOrientacao();
+            atualizarPreview();
+        }
+    });
+    let inicioArraste = null;
+
+    renderer.domElement.addEventListener('pointermove', aoMoverMouse);
+
+    renderer.domElement.addEventListener('pointerdown', (event) => {
+        if (!ativa || event.button !== 0) return;
+
+        inicioArraste = {
+            x: event.clientX,
+            y: event.clientY
+        };
+    });
+
+    renderer.domElement.addEventListener('pointerup', (event) => {
+        if (!ativa || event.button !== 0 || !inicioArraste) return;
+
+        const distancia = Math.hypot(
+            event.clientX - inicioArraste.x,
+            event.clientY - inicioArraste.y
+        );
+
+        if (distancia < 5) {
+            aoClicar(event);
+        }
+
+        inicioArraste = null;
+    });
+
+    return {
+        ativar
+    };
+}

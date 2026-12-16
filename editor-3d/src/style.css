@@ -1,0 +1,104 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html,
+body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+body {
+    font-family: Arial, sans-serif;
+}
+
+#app {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+}
+
+canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+}
+
+.toolbar {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 12px 16px;
+    background: white;
+    border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    pointer-events: auto;
+}
+
+.toolbar button {
+    padding: 10px 16px;
+    border: none;
+    border-radius: 6px;
+    background: #eeeeee;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.toolbar button:hover {
+    background: #dddddd;
+}
+
+.toolbar button.active {
+    background: #1976d2;
+    color: white;
+}
+
+#tool-status {
+    font-size: 13px;
+    color: #666;
+}
+
+
+/* Menu de seleção de objetos */
+
+.selection-menu {
+    position: fixed;
+    z-index: 2000;
+    display: none;
+    flex-direction: column;
+    min-width: 130px;
+    padding: 5px;
+    background: #ffffff;
+    border: 1px solid #dddddd;
+    border-radius: 8px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.selection-menu button {
+    padding: 9px 12px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: #333333;
+    text-align: left;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.selection-menu button:hover {
+    background: #eeeeee;
+}
