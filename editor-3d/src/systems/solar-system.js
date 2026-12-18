@@ -7,6 +7,19 @@ export function criarSistemaSolar(directionalLight) {
 
     const intensidadeOriginal = directionalLight.intensity;
 
+    // Cores da iluminação solar.
+    const corSolHorizonte = new THREE.Color(0xffdfb0);
+    const corSolAlto = new THREE.Color(0xffffff);
+
+    // Interpolação suave entre dois valores.
+    function suavizar(valor, inicio, fim) {
+        let fator = (valor - inicio) / (fim - inicio);
+
+        fator = THREE.MathUtils.clamp(fator, 0, 1);
+
+        return fator * fator * (3 - 2 * fator);
+    }
+
     function atualizar(data, latitude, longitude) {
         const dadosSolar = calcularPosicaoSolar(
             data,
@@ -14,7 +27,6 @@ export function criarSistemaSolar(directionalLight) {
             longitude
         );
 
-        // Converte azimute e elevação para coordenadas 3D.
         const azimute = dadosSolar.azimute * Math.PI / 180;
         const elevacao = dadosSolar.elevacao * Math.PI / 180;
 
@@ -25,16 +37,32 @@ export function criarSistemaSolar(directionalLight) {
         const y = Math.sin(elevacao) * DISTANCIA_SOL;
         const z = -Math.cos(azimute) * distanciaHorizontal;
 
-        // Posiciona o Sol em relação ao centro da cena.
+        // Atualiza a posição do Sol.
         directionalLight.position.set(x, y, z);
-
-        // A luz aponta para a origem do editor.
         directionalLight.target.position.set(0, 0, 0);
 
-        // Desliga a luz solar direta durante a noite.
+        // Transição gradual da cor conforme a elevação.
+        const fatorCor = suavizar(
+            dadosSolar.elevacao,
+            0,
+            35
+        );
+
+        directionalLight.color.copy(corSolHorizonte).lerp(
+            corSolAlto,
+            fatorCor
+        );
+
+        // Ajusta suavemente a intensidade durante o dia.
+        const fatorIntensidade = suavizar(
+            dadosSolar.elevacao,
+            0,
+            25
+        );
+
         directionalLight.intensity =
             dadosSolar.acimaDoHorizonte ?
-            intensidadeOriginal :
+            intensidadeOriginal * (0.88 + fatorIntensidade * 0.12) :
             0;
 
         return dadosSolar;

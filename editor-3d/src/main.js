@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { scene } from './core/scene.js';
 import { camera } from './core/camera.js';
 import { renderer } from './core/renderer.js';
@@ -208,9 +209,27 @@ criarChao(scene);
 // Controles da câmera
 const controls = adicionarControles(camera, renderer);
 
+// Rosa dos ventos
+const rosaDosVentos = document.querySelector('#compass-rotator');
+
+if (!rosaDosVentos) {
+    throw new Error('Elemento da rosa dos ventos não encontrado.');
+}
+
+const direcaoCamera = new THREE.Vector3();
+
+function atualizarRosaDosVentos() {
+    const angulo = controls.getAzimuthalAngle();
+
+    const rotacao = angulo * 180 / Math.PI;
+
+    rosaDosVentos.style.transform =
+        `rotate(${rotacao}deg)`;
+}
+
 // Centralizar câmera
 botaoCentralizar.addEventListener('click', () => {
-    camera.position.set(10, 10, 10);
+    camera.position.set(0, 10, 10);
     controls.target.set(0, 0, 0);
     controls.update();
 });
@@ -630,8 +649,8 @@ window.addEventListener('resize', () => {
 // Animação
 function animate() {
     requestAnimationFrame(animate);
-
     controls.update();
+    atualizarRosaDosVentos();
     renderer.render(scene, camera);
 }
 

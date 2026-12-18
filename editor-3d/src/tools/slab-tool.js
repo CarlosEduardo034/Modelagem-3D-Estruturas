@@ -11,6 +11,9 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
     const mouse = new THREE.Vector2();
 
     const espessuraPadrao = 0.15;
+    const espessuraMinima = 0.05;
+    const intervaloEspessura = 0.05;
+
     const linhasDimensao = criarSistemaLinhasDimensao(scene);
     const sistemaSnap = criarSistemaSnap(scene, camera, renderer);
 
@@ -23,12 +26,24 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
 
     let ativa = false;
     let pontoInicial = null;
+    let pontoFinal = null;
     let preview = null;
     let nivelBase = 0;
+
+    // Etapas da criação
+    let etapaCriacao = 0;
+    let espessuraReferenciaMouse = 0;
+    let espessuraAtual = espessuraPadrao;
 
     // Objeto que está sendo editado
     let objetoEditando = null;
     let aoConcluirEdicao = null;
+
+    // Etapas da edição
+    let etapaEdicao = 0;
+    let espessuraReferenciaMouseEdicao = 0;
+    let espessuraBaseEdicao = espessuraPadrao;
+    let espessuraEdicaoAtual = espessuraPadrao;
 
     const plano = new THREE.Plane(
         new THREE.Vector3(0, 1, 0),
@@ -52,6 +67,13 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
 
     function ajustarGrade(valor) {
         return Math.round(valor * 2) / 2;
+    }
+
+    function ajustarEspessura(valor) {
+        return Math.max(
+            espessuraMinima,
+            Math.round(valor / intervaloEspessura) * intervaloEspessura
+        );
     }
 
     function atualizarMouse(event) {
@@ -84,6 +106,7 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
 
     function obterPosicaoComSnap(event) {
         const encaixe = sistemaSnap.detectar(event);
+
         if (encaixe) {
             return new THREE.Vector3(
                 encaixe.posicao.x,
@@ -91,6 +114,7 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
                 encaixe.posicao.z
             );
         }
+
         return obterPosicao(event);
     }
 
@@ -103,7 +127,23 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
         preview = null;
     }
 
-    function atualizarPainelLaje(inicio, fim) {
+    function calcularEspessura(event) {
+        const diferenca = espessuraReferenciaMouse - event.clientY;
+
+        const espessura = espessuraPadrao + diferenca * 0.005;
+
+        return ajustarEspessura(espessura);
+    }
+
+    function calcularEspessuraEdicao(event) {
+        const diferenca = espessuraReferenciaMouseEdicao - event.clientY;
+
+        const espessura = espessuraBaseEdicao + diferenca * 0.005;
+
+        return ajustarEspessura(espessura);
+    }
+
+    function atualizarPainelLaje(inicio, fim, espessura) {
         const comprimento = Math.abs(fim.x - inicio.x);
         const largura = Math.abs(fim.z - inicio.z);
 
@@ -111,7 +151,7 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
             objetoEditando ? 'Editando laje' : 'Criando laje', {
                 comprimento,
                 largura,
-                espessura: espessuraPadrao,
+                espessura,
                 angulo: 0
             }
         );
@@ -134,7 +174,7 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
         return pontosDentroDaArea(cantos);
     }
 
-    function atualizarPreview(inicio, fim) {
+    function atualizarPreview(inicio, fim, espessura) {
         const comprimento = Math.abs(fim.x - inicio.x);
         const largura = Math.abs(fim.z - inicio.z);
 
@@ -151,7 +191,7 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
 
         const geometria = new THREE.BoxGeometry(
             comprimento,
-            espessuraPadrao,
+            espessura,
             largura
         );
 
@@ -162,7 +202,7 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
 
         preview.position.set(
             (inicio.x + fim.x) / 2,
-            nivelBase + espessuraPadrao / 2,
+            nivelBase + espessura / 2,
             (inicio.z + fim.z) / 2
         );
 
@@ -171,7 +211,7 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
         return true;
     }
 
-    function finalizarLaje(inicio, fim) {
+    function finalizarLaje(inicio, fim, espessura) {
         const comprimento = Math.abs(fim.x - inicio.x);
         const largura = Math.abs(fim.z - inicio.z);
 
@@ -185,13 +225,13 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
 
         const geometria = new THREE.BoxGeometry(
             comprimento,
-            espessuraPadrao,
+            espessura,
             largura
         );
 
         const posicao = new THREE.Vector3(
             (inicio.x + fim.x) / 2,
-            nivelBase + espessuraPadrao / 2,
+            nivelBase + espessura / 2,
             (inicio.z + fim.z) / 2
         );
 
@@ -226,10 +266,10 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
                 nivelBase: nivelBase,
 
                 dimensoes: {
-                    comprimento: comprimento,
-                    largura: largura,
+                    comprimento,
+                    largura,
                     altura: 0,
-                    espessura: espessuraPadrao
+                    espessura
                 },
 
                 propriedades: {
@@ -237,9 +277,10 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
                 }
             });
 
-            objetoEditando.userData.espessura = espessuraPadrao;
+            objetoEditando.userData.espessura = espessura;
             objetoEditando.userData.comprimento = comprimento;
             objetoEditando.userData.largura = largura;
+            objetoEditando.userData.nivelBase = nivelBase;
 
             if (Array.isArray(materialAnterior)) {
                 materialAnterior.forEach(descartarMaterialParede);
@@ -247,19 +288,10 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
                 descartarMaterialParede(materialAnterior);
             }
 
-            objetoEditando = null;
-
-            const callback = aoConcluirEdicao;
-            aoConcluirEdicao = null;
-
-            limparCriacao();
-            ativa = false;
-
-            if (callback) callback();
-
             return true;
         }
 
+        // Criação de uma nova laje
         const laje = new THREE.Mesh(
             geometria,
             criarMaterialLaje(
@@ -281,10 +313,10 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
             nivelBase: nivelBase,
 
             dimensoes: {
-                comprimento: comprimento,
-                largura: largura,
+                comprimento,
+                largura,
                 altura: 0,
-                espessura: espessuraPadrao
+                espessura
             },
 
             propriedades: {
@@ -294,10 +326,10 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
             }
         });
 
-        // Mantém compatibilidade com as ferramentas atuais
-        laje.userData.espessura = espessuraPadrao;
+        laje.userData.espessura = espessura;
         laje.userData.comprimento = comprimento;
         laje.userData.largura = largura;
+        laje.userData.nivelBase = nivelBase;
 
         scene.add(laje);
 
@@ -306,7 +338,15 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
 
     function limparCriacao() {
         pontoInicial = null;
+        pontoFinal = null;
         nivelBase = 0;
+
+        etapaCriacao = 0;
+        etapaEdicao = 0;
+
+        espessuraAtual = espessuraPadrao;
+        espessuraEdicaoAtual = espessuraPadrao;
+        espessuraBaseEdicao = espessuraPadrao;
 
         removerPreview();
         linhasDimensao.limpar();
@@ -317,10 +357,22 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
         ocultarInformacoesCriacao();
     }
 
+    function concluirEdicao() {
+        objetoEditando = null;
+
+        const callback = aoConcluirEdicao;
+        aoConcluirEdicao = null;
+
+        limparCriacao();
+        ativa = false;
+
+        if (callback) callback();
+    }
+
     function aoMoverMouse(event) {
         if (!ativa) return;
 
-        // Antes do primeiro clique: identificar superfície ou encaixe
+        // Antes do primeiro clique da criação
         if (!pontoInicial && !objetoEditando) {
             const encaixe = sistemaSnap.detectar(event);
 
@@ -348,117 +400,266 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
             return;
         }
 
-        const posicao = obterPosicaoComSnap(event);
+        // Criação: definir comprimento e largura
+        // Edição: definir novo comprimento e largura
+        if (
+            (etapaCriacao === 1 && !objetoEditando) ||
+            (etapaEdicao === 0 && objetoEditando)
+        ) {
+            const posicao = obterPosicaoComSnap(event);
 
-        if (!posicao) return;
+            if (!posicao) return;
 
-        indicador.position.set(
-            posicao.x,
-            nivelBase + 0.83,
-            posicao.z
-        );
+            indicador.position.set(
+                posicao.x,
+                nivelBase + 0.83,
+                posicao.z
+            );
 
-        indicador.visible = true;
+            indicador.visible = true;
 
-        if (pontoInicial) {
             const previewValido = atualizarPreview(
                 pontoInicial,
-                posicao
+                posicao,
+                objetoEditando ? espessuraEdicaoAtual : espessuraAtual
             );
 
             if (previewValido) {
                 linhasDimensao.atualizarLaje(
                     pontoInicial,
-                    posicao
+                    posicao,
+                    objetoEditando ? espessuraEdicaoAtual : espessuraAtual
                 );
-
                 atualizarPainelLaje(
                     pontoInicial,
-                    posicao
+                    posicao,
+                    objetoEditando ? espessuraEdicaoAtual : espessuraAtual
                 );
             } else {
                 linhasDimensao.limpar();
                 ocultarInformacoesCriacao();
             }
+
+            return;
+        }
+
+        // Criação: ajustar espessura
+        if (etapaCriacao === 2 && !objetoEditando) {
+            espessuraAtual = calcularEspessura(event);
+
+            atualizarPreview(
+                pontoInicial,
+                pontoFinal,
+                espessuraAtual
+            );
+
+            linhasDimensao.atualizarLaje(
+                pontoInicial,
+                pontoFinal,
+                objetoEditando ? espessuraEdicaoAtual : espessuraAtual
+            );
+            atualizarPainelLaje(
+                pontoInicial,
+                pontoFinal,
+                espessuraAtual
+            );
+
+            return;
+        }
+
+        // Edição: ajustar espessura
+        if (etapaEdicao === 1 && objetoEditando) {
+            espessuraEdicaoAtual = calcularEspessuraEdicao(event);
+
+            atualizarPreview(
+                pontoInicial,
+                pontoFinal,
+                espessuraEdicaoAtual
+            );
+
+            linhasDimensao.atualizarLaje(
+                pontoInicial,
+                pontoFinal,
+                objetoEditando ? espessuraEdicaoAtual : espessuraAtual
+            );
+
+            atualizarPainelLaje(
+                pontoInicial,
+                pontoFinal,
+                espessuraEdicaoAtual
+            );
         }
     }
 
     function aoClicar(event) {
         if (!ativa || event.button !== 0) return;
 
-        // Primeiro clique
-        if (!pontoInicial) {
-            if (objetoEditando) {
+        // Edição da laje
+        if (objetoEditando) {
+
+            // Primeiro clique: confirmar comprimento e largura
+            if (etapaEdicao === 0) {
                 const posicao = obterPosicaoComSnap(event);
 
                 if (!posicao) return;
 
-                if (!estaDentroDaArea(posicao)) {
-                    ativar(false);
-                    if (aoDesativar) {
-                        aoDesativar();
-                    }
+                if (!lajeDentroDaArea(pontoInicial, posicao)) {
                     return;
                 }
 
-                pontoInicial = posicao;
-            } else {
-                const encaixe = sistemaSnap.detectar(event);
-
-                if (encaixe) {
-                    nivelBase = encaixe.posicao.y;
-
-                    const posicao = encaixe.posicao.clone();
-
-                    if (!estaDentroDaArea(posicao)) {
-                        ativar(false);
-                        if (aoDesativar) {
-                            aoDesativar();
-                        }
-                        return;
-                    }
-
-                    pontoInicial = posicao;
-                } else {
-                    const superficie = sistemaSuperficies.detectar(event);
-
-                    if (!superficie) return;
-
-                    nivelBase = superficie.nivelBase;
-
-                    const posicao = new THREE.Vector3(
-                        ajustarGrade(superficie.ponto.x),
-                        nivelBase,
-                        ajustarGrade(superficie.ponto.z)
-                    );
-
-                    if (!estaDentroDaArea(posicao)) {
-                        ativar(false);
-
-                        if (aoDesativar) {
-                            aoDesativar();
-                        }
-
-                        return;
-                    }
-
-                    pontoInicial = posicao;
+                if (
+                    Math.abs(posicao.x - pontoInicial.x) === 0 ||
+                    Math.abs(posicao.z - pontoInicial.z) === 0
+                ) {
+                    return;
                 }
+
+                pontoFinal = posicao.clone();
+
+                espessuraBaseEdicao = objetoEditando.userData.espessura;
+                espessuraEdicaoAtual = espessuraBaseEdicao;
+
+                espessuraReferenciaMouseEdicao = event.clientY;
+
+                etapaEdicao = 1;
+
+                atualizarPreview(
+                    pontoInicial,
+                    pontoFinal,
+                    espessuraEdicaoAtual
+                );
+
+                linhasDimensao.atualizarLaje(
+                    pontoInicial,
+                    pontoFinal,
+                    objetoEditando ? espessuraEdicaoAtual : espessuraAtual
+                );
+
+                atualizarPainelLaje(
+                    pontoInicial,
+                    pontoFinal,
+                    espessuraEdicaoAtual
+                );
+
+                return;
             }
 
+            // Segundo clique: confirmar espessura
+            if (etapaEdicao === 1) {
+                espessuraEdicaoAtual = calcularEspessuraEdicao(event);
+
+                const finalizada = finalizarLaje(
+                    pontoInicial,
+                    pontoFinal,
+                    espessuraEdicaoAtual
+                );
+
+                if (finalizada) {
+                    concluirEdicao();
+                }
+
+                return;
+            }
+        }
+
+        // Primeiro clique da criação: identificar superfície ou encaixe
+        if (etapaCriacao === 0) {
+            const encaixe = sistemaSnap.detectar(event);
+
+            if (encaixe) {
+                nivelBase = encaixe.posicao.y;
+
+                pontoInicial = encaixe.posicao.clone();
+            } else {
+                const superficie = sistemaSuperficies.detectar(event);
+
+                if (!superficie) return;
+
+                nivelBase = superficie.nivelBase;
+
+                pontoInicial = new THREE.Vector3(
+                    ajustarGrade(superficie.ponto.x),
+                    nivelBase,
+                    ajustarGrade(superficie.ponto.z)
+                );
+            }
+
+            if (!estaDentroDaArea(pontoInicial)) {
+                ativar(false);
+
+                if (aoDesativar) {
+                    aoDesativar();
+                }
+
+                return;
+            }
+
+            plano.constant = -nivelBase;
+
+            etapaCriacao = 1;
+
             return;
         }
 
-        // Segundo clique
-        const posicao = obterPosicaoComSnap(event);
+        // Segundo clique da criação: confirmar comprimento e largura
+        if (etapaCriacao === 1) {
+            const posicao = obterPosicaoComSnap(event);
 
-        if (!posicao) return;
+            if (!posicao) return;
 
-        if (!lajeDentroDaArea(pontoInicial, posicao)) {
+            if (!lajeDentroDaArea(pontoInicial, posicao)) {
+                return;
+            }
+
+            if (
+                Math.abs(posicao.x - pontoInicial.x) === 0 ||
+                Math.abs(posicao.z - pontoInicial.z) === 0
+            ) {
+                return;
+            }
+
+            pontoFinal = posicao.clone();
+
+            espessuraReferenciaMouse = event.clientY;
+            espessuraAtual = espessuraPadrao;
+
+            etapaCriacao = 2;
+
+            atualizarPreview(
+                pontoInicial,
+                pontoFinal,
+                espessuraAtual
+            );
+
+            linhasDimensao.atualizarLaje(
+                pontoInicial,
+                pontoFinal,
+                objetoEditando ? espessuraEdicaoAtual : espessuraAtual
+            );
+
+            atualizarPainelLaje(
+                pontoInicial,
+                pontoFinal,
+                espessuraAtual
+            );
+
             return;
         }
 
-        finalizarLaje(pontoInicial, posicao);
+        // Terceiro clique da criação: confirmar espessura
+        if (etapaCriacao === 2) {
+            espessuraAtual = calcularEspessura(event);
+
+            const finalizada = finalizarLaje(
+                pontoInicial,
+                pontoFinal,
+                espessuraAtual
+            );
+
+            if (!finalizada) return;
+
+            limparCriacao();
+        }
     }
 
     let inicioArraste = null;
@@ -503,20 +704,17 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
         }
     }
 
-
     function cancelar() {
         const haviaOperacao = ativa || objetoEditando !== null;
 
         if (!haviaOperacao) return false;
 
-        // Restaura a laje original, caso esteja em edição.
         if (objetoEditando) {
             objetoEditando.visible = true;
             objetoEditando = null;
             aoConcluirEdicao = null;
         }
 
-        // Descarta a criação ou edição atual.
         limparCriacao();
 
         ativa = false;
@@ -524,14 +722,53 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
         return true;
     }
 
-
     function iniciarEdicao(laje, callback) {
+        if (!laje || laje.userData.tipo !== 'laje') return;
+
         limparCriacao();
 
         objetoEditando = laje;
         aoConcluirEdicao = callback || null;
 
-        nivelBase = laje.userData.nivelBase;
+        nivelBase =
+            laje.userData.nivelBase !== null &&
+            laje.userData.nivelBase !== undefined ?
+            laje.userData.nivelBase :
+            0;
+        plano.constant = -nivelBase;
+
+        const comprimento =
+            laje.userData.comprimento !== null &&
+            laje.userData.comprimento !== undefined ?
+            laje.userData.comprimento :
+            laje.geometry.parameters.width;
+
+        const largura =
+            laje.userData.largura !== null &&
+            laje.userData.largura !== undefined ?
+            laje.userData.largura :
+            laje.geometry.parameters.depth;
+
+        // Recupera o canto inicial da laje existente.
+        pontoInicial = new THREE.Vector3(
+            laje.position.x - comprimento / 2,
+            nivelBase,
+            laje.position.z - largura / 2
+        );
+
+        espessuraBaseEdicao =
+            laje.userData.espessura !== null &&
+            laje.userData.espessura !== undefined ?
+            laje.userData.espessura :
+            laje.geometry.parameters.height !== null &&
+            laje.geometry.parameters.height !== undefined ?
+            laje.geometry.parameters.height :
+            espessuraPadrao;
+
+        espessuraEdicaoAtual = espessuraBaseEdicao;
+
+        etapaEdicao = 0;
+
         indicador.position.set(
             laje.position.x,
             nivelBase + 0.83,
@@ -539,6 +776,7 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
         );
 
         indicador.visible = true;
+
         laje.visible = false;
 
         ativa = true;

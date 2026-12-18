@@ -69,6 +69,48 @@ export function criarFerramentaViga(
         return Math.round(valor * 2) / 2;
     }
 
+    function obterOrientacaoViga(direcao) {
+        const eixoX = direcao.clone().normalize();
+
+        // Mantém o eixo vertical da seção alinhado ao eixo Y do mundo.
+        const referenciaVertical = new THREE.Vector3(0, 1, 0);
+
+        const eixoY = referenciaVertical.clone()
+            .addScaledVector(
+                eixoX, -referenciaVertical.dot(eixoX)
+            );
+
+        // Evita problemas quando a viga está perfeitamente vertical.
+        if (eixoY.lengthSq() < 0.000001) {
+            eixoY.set(0, 0, 1);
+
+            eixoY.addScaledVector(
+                eixoX, -eixoY.dot(eixoX)
+            );
+        }
+
+        eixoY.normalize();
+
+        const eixoZ = new THREE.Vector3()
+            .crossVectors(eixoX, eixoY)
+            .normalize();
+
+        eixoY.crossVectors(eixoZ, eixoX).normalize();
+
+        const matriz = new THREE.Matrix4().makeBasis(
+            eixoX,
+            eixoY,
+            eixoZ
+        );
+
+        return {
+            quaternion: new THREE.Quaternion()
+                .setFromRotationMatrix(matriz),
+            eixoY,
+            eixoZ
+        };
+    }
+
     function vigaDentroDaArea(inicio, fim) {
         const direcao = fim.clone().sub(inicio);
 
@@ -76,17 +118,10 @@ export function criarFerramentaViga(
 
         direcao.normalize();
 
-        const rotacao = new THREE.Quaternion()
-            .setFromUnitVectors(
-                new THREE.Vector3(1, 0, 0),
-                direcao
-            );
+        const orientacao = obterOrientacaoViga(direcao);
 
-        const eixoY = new THREE.Vector3(0, 1, 0)
-            .applyQuaternion(rotacao);
-
-        const eixoZ = new THREE.Vector3(0, 0, 1)
-            .applyQuaternion(rotacao);
+        const eixoY = orientacao.eixoY;
+        const eixoZ = orientacao.eixoZ;
 
         const metadeSecao = secaoPadrao / 2;
 
@@ -170,11 +205,8 @@ export function criarFerramentaViga(
             inicio.clone().add(fim).multiplyScalar(0.5)
         );
 
-        direcao.normalize();
-
-        viga.quaternion.setFromUnitVectors(
-            new THREE.Vector3(1, 0, 0),
-            direcao
+        viga.quaternion.copy(
+            obterOrientacaoViga(direcao).quaternion
         );
 
         return viga;
@@ -269,9 +301,8 @@ export function criarFerramentaViga(
 
             viga.position.copy(posicao);
 
-            viga.quaternion.setFromUnitVectors(
-                new THREE.Vector3(1, 0, 0),
-                direcao
+            viga.quaternion.copy(
+                obterOrientacaoViga(direcao).quaternion
             );
 
             viga.visible = true;
@@ -283,9 +314,8 @@ export function criarFerramentaViga(
 
             viga.position.copy(posicao);
 
-            viga.quaternion.setFromUnitVectors(
-                new THREE.Vector3(1, 0, 0),
-                direcao
+            viga.quaternion.copy(
+                obterOrientacaoViga(direcao).quaternion
             );
 
             viga.castShadow = true;

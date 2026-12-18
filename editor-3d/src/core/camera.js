@@ -6,5 +6,5 @@ export const camera = new THREE.PerspectiveCamera(
     1000
 );
 
-camera.position.set(10, 10, 10);
+camera.position.set(0, 10, 10);
 camera.lookAt(0, 0, 0);

@@ -218,7 +218,8 @@ export function criarSistemaLinhasDimensao(scene) {
         );
     }
 
-    function atualizarLaje(inicio, fim) {
+
+    function atualizarLaje(inicio, fim, espessura = 0.15) {
         limpar();
 
         const comprimento = Math.abs(fim.x - inicio.x);
@@ -256,15 +257,8 @@ export function criarSistemaLinhasDimensao(scene) {
 
         criarLinha([a, b]);
 
-        criarExtremidade(
-            a,
-            new THREE.Vector3(0, 0, 1)
-        );
-
-        criarExtremidade(
-            b,
-            new THREE.Vector3(0, 0, 1)
-        );
+        criarExtremidade(a, new THREE.Vector3(0, 0, 1));
+        criarExtremidade(b, new THREE.Vector3(0, 0, 1));
 
         const centroComprimento = a.clone().lerp(b, 0.5);
         centroComprimento.y += 0.18;
@@ -299,15 +293,8 @@ export function criarSistemaLinhasDimensao(scene) {
 
         criarLinha([c, d]);
 
-        criarExtremidade(
-            c,
-            new THREE.Vector3(1, 0, 0)
-        );
-
-        criarExtremidade(
-            d,
-            new THREE.Vector3(1, 0, 0)
-        );
+        criarExtremidade(c, new THREE.Vector3(1, 0, 0));
+        criarExtremidade(d, new THREE.Vector3(1, 0, 0));
 
         const centroLargura = c.clone().lerp(d, 0.5);
         centroLargura.y += 0.18;
@@ -316,7 +303,59 @@ export function criarSistemaLinhasDimensao(scene) {
             formatarMedida(largura),
             centroLargura
         );
+
+        // Dimensão da espessura (eixo Y).
+        const deslocamentoEspessura = 0.7;
+
+        const baseEspessura = new THREE.Vector3(
+            inicio.x + sinalX * deslocamentoEspessura,
+            inicio.y,
+            inicio.z - sinalZ * deslocamentoEspessura
+        );
+
+        const topoEspessura = baseEspessura.clone();
+        topoEspessura.y += espessura;
+
+        const pontoBase = new THREE.Vector3(
+            inicio.x,
+            inicio.y,
+            inicio.z
+        );
+
+        const pontoTopo = new THREE.Vector3(
+            inicio.x,
+            inicio.y + espessura,
+            inicio.z
+        );
+
+        criarLinha([pontoBase, baseEspessura]);
+        criarLinha([pontoTopo, topoEspessura]);
+        criarLinha([baseEspessura, topoEspessura]);
+
+        // Extremidades da cota vertical.
+        criarExtremidade(
+            baseEspessura,
+            new THREE.Vector3(1, 0, 0)
+        );
+
+        criarExtremidade(
+            topoEspessura,
+            new THREE.Vector3(1, 0, 0)
+        );
+
+        const centroEspessura = baseEspessura.clone().lerp(
+            topoEspessura,
+            0.5
+        );
+
+        centroEspessura.x -= 0.25;
+
+        criarTexto(
+            formatarMedida(espessura),
+            centroEspessura
+        );
     }
+
 
     function desenharDimensaoViga(inicio, fim) {
         const direcao = fim.clone().sub(inicio);

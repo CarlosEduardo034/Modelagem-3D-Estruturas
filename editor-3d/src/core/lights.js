@@ -17,19 +17,24 @@ export function adicionarIluminacao(scene) {
     directionalLight.position.set(10, 15, 10);
     directionalLight.castShadow = true;
 
-    directionalLight.shadow.mapSize.width = 2048;
-    directionalLight.shadow.mapSize.height = 2048;
+    // Resolução do mapa de sombras.
+    directionalLight.shadow.mapSize.set(4096, 4096);
 
-    directionalLight.shadow.camera.left = -20;
-    directionalLight.shadow.camera.right = 20;
-    directionalLight.shadow.camera.top = 20;
-    directionalLight.shadow.camera.bottom = -20;
+    // Área coberta pelas sombras.
+    directionalLight.shadow.camera.left = -15;
+    directionalLight.shadow.camera.right = 15;
+    directionalLight.shadow.camera.top = 15;
+    directionalLight.shadow.camera.bottom = -15;
 
     directionalLight.shadow.camera.near = 0.1;
     directionalLight.shadow.camera.far = 100;
 
+    // Correção de artefatos nas sombras.
     directionalLight.shadow.bias = -0.0001;
     directionalLight.shadow.normalBias = 0.02;
+
+    // Suavização das bordas.
+    directionalLight.shadow.radius = 3;
 
     scene.add(directionalLight);
     scene.add(directionalLight.target);
