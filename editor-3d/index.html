@@ -10,7 +10,6 @@
 <body>
 
     <div id="app">
-
         <div class="toolbar">
             <button id="reset-camera">Centralizar câmera</button>
             <button id="wall-tool">+ Criar parede</button>
@@ -18,10 +17,53 @@
             <button id="beam-tool">Criar viga</button>
             <button id="triangle-tool" class="tool-button">Triângulo</button>
             <button id="roof-tool" class="tool-button">Criar telhado</button>
+            <button id="solar-structure-tool" class="tool-button">Estrutura Solar</button>
+            <button id="solar-panel-tool" class="tool-button"> Criar placa solar</button>
             <span id="tool-status">Selecione uma ferramenta</span>
         </div>
+        <!-- Painel de informações da criação -->
+        <aside id="creation-panel" class="creation-panel">
 
+            <div class="creation-header">
+                <h2>Informações</h2>
+            </div>
+
+            <div id="creation-info" class="creation-content">
+                <p>As informações da criação ou edição aparecerão aqui.</p>
+            </div>
+
+        </aside>
     </div>
+
+    <!-- Painel de propriedades -->
+    <aside id="properties-panel" class="properties-panel">
+
+        <div class="properties-header">
+            <h2 id="properties-title">Propriedades</h2>
+            <button id="close-properties" type="button" title="Fechar painel">
+                    &times;
+                </button>
+        </div>
+
+        <div class="properties-content">
+
+            <section class="properties-section">
+                <h3>Informações do objeto</h3>
+                <div id="object-properties">
+                    <p>Selecione um objeto para visualizar suas propriedades.</p>
+                </div>
+            </section>
+
+            <section class="properties-section">
+                <h3>Personalização</h3>
+                <div id="object-customization">
+                    <p>As opções de personalização aparecerão aqui.</p>
+                </div>
+            </section>
+
+        </div>
+
+    </aside>
 
     <script type="module" src="/src/main.js"></script>
 

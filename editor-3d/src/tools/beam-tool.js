@@ -1,16 +1,24 @@
 import * as THREE from 'three';
 import { definirDadosObjeto } from '../systems/object-data.js';
+import { criarSistemaLinhasDimensao } from '../systems/dimension-lines.js';
+import { criarSistemaSnap } from '../systems/snap-system.js';
+import { atualizarInformacoesCriacao, ocultarInformacoesCriacao } from '../systems/creation-info.js';
+import { pontosDentroDaArea } from '../systems/creation-boundaries.js';
+import { estaDentroDaArea } from '../systems/creation-boundaries.js';
 
 export function criarFerramentaViga(
     scene,
     camera,
     renderer,
-    sistemaSuperficies
+    sistemaSuperficies,
+    aoDesativar = null
 ) {
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
 
     const secaoPadrao = 0.15;
+    const linhasDimensao = criarSistemaLinhasDimensao(scene);
+    const sistemaSnap = criarSistemaSnap(scene, camera, renderer);
 
     const plano = new THREE.Plane(
         new THREE.Vector3(0, 1, 0),
@@ -61,6 +69,44 @@ export function criarFerramentaViga(
         return Math.round(valor * 2) / 2;
     }
 
+    function vigaDentroDaArea(inicio, fim) {
+        const direcao = fim.clone().sub(inicio);
+
+        if (direcao.length() === 0) return false;
+
+        direcao.normalize();
+
+        const rotacao = new THREE.Quaternion()
+            .setFromUnitVectors(
+                new THREE.Vector3(1, 0, 0),
+                direcao
+            );
+
+        const eixoY = new THREE.Vector3(0, 1, 0)
+            .applyQuaternion(rotacao);
+
+        const eixoZ = new THREE.Vector3(0, 0, 1)
+            .applyQuaternion(rotacao);
+
+        const metadeSecao = secaoPadrao / 2;
+
+        const pontos = [];
+
+        [inicio, fim].forEach(extremidade => {
+            for (const sinalY of[-1, 1]) {
+                for (const sinalZ of[-1, 1]) {
+                    const canto = extremidade.clone()
+                        .add(eixoY.clone().multiplyScalar(sinalY * metadeSecao))
+                        .add(eixoZ.clone().multiplyScalar(sinalZ * metadeSecao));
+
+                    pontos.push(canto);
+                }
+            }
+        });
+
+        return pontosDentroDaArea(pontos);
+    }
+
     function atualizarMouse(event) {
         const rect = renderer.domElement.getBoundingClientRect();
 
@@ -68,59 +114,6 @@ export function criarFerramentaViga(
         mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
         raycaster.setFromCamera(mouse, camera);
-    }
-
-    // Procura a ponta de uma viga próxima do cursor
-    function obterPontaProxima(event) {
-        const rect = renderer.domElement.getBoundingClientRect();
-
-        const mouseX = event.clientX;
-        const mouseY = event.clientY;
-
-        let melhorPonta = null;
-        let menorDistancia = 18;
-
-        scene.updateMatrixWorld(true);
-        camera.updateMatrixWorld(true);
-
-        scene.traverse((objeto) => {
-            if (!objeto.isMesh ||
-                objeto.userData.tipo !== 'viga' ||
-                objeto === vigaEmEdicao
-            ) {
-                return;
-            }
-
-            const pontos = [
-                objeto.userData.pontoInicial,
-                objeto.userData.pontoFinal
-            ];
-
-            pontos.forEach((dadosPonto) => {
-                if (!dadosPonto) return;
-
-                const ponto = new THREE.Vector3(...dadosPonto);
-
-                const projetado = ponto.clone().project(camera);
-
-                if (projetado.z < -1 || projetado.z > 1) return;
-
-                const x = rect.left + (projetado.x + 1) * rect.width / 2;
-                const y = rect.top + (1 - projetado.y) * rect.height / 2;
-
-                const distancia = Math.hypot(
-                    mouseX - x,
-                    mouseY - y
-                );
-
-                if (distancia < menorDistancia) {
-                    menorDistancia = distancia;
-                    melhorPonta = ponto;
-                }
-            });
-        });
-
-        return melhorPonta;
     }
 
     function obterPosicao(event) {
@@ -187,18 +180,70 @@ export function criarFerramentaViga(
         return viga;
     }
 
+    function atualizarPainelViga(inicio, fim) {
+        const dx = fim.x - inicio.x;
+        const dy = fim.y - inicio.y;
+        const dz = fim.z - inicio.z;
+
+        const comprimentoHorizontal = Math.sqrt(dx * dx + dz * dz);
+
+        const comprimento = Math.sqrt(
+            dx * dx + dy * dy + dz * dz
+        );
+
+        const ehPilar = comprimentoHorizontal < 0.0001;
+
+        const altura = Math.abs(dy);
+
+        const angulo = ehPilar ?
+            0 :
+            90 - Math.abs(
+                Math.atan2(altura, comprimentoHorizontal) * (180 / Math.PI)
+            );
+
+        atualizarInformacoesCriacao(
+            ehPilar ?
+            (vigaEmEdicao ? 'Editando pilar' : 'Criando pilar') :
+            (vigaEmEdicao ? 'Editando viga' : 'Criando viga'), {
+                comprimento: ehPilar ? undefined : comprimento,
+                altura: ehPilar ? altura : altura,
+                largura: secaoPadrao,
+                espessura: secaoPadrao,
+                angulo: ehPilar ? undefined : angulo
+            }
+        );
+    }
+
     function atualizarPreview(inicio, fim) {
         removerPreview();
 
+        if (!vigaDentroDaArea(inicio, fim)) {
+            linhasDimensao.limpar();
+            ocultarInformacoesCriacao();
+            return false;
+        }
+
         const novaViga = criarGeometria(inicio, fim);
 
-        if (!novaViga) return;
+        if (!novaViga) {
+            linhasDimensao.limpar();
+            return false;
+        }
 
         preview = novaViga;
         scene.add(preview);
+
+        linhasDimensao.atualizarViga(inicio, fim);
+        atualizarPainelViga(inicio, fim);
+
+        return true;
     }
 
     function finalizarViga(inicio, fim) {
+        if (!vigaDentroDaArea(inicio, fim)) {
+            return false;
+        }
+
         const direcao = fim.clone().sub(inicio);
         const comprimento = direcao.length();
 
@@ -249,6 +294,11 @@ export function criarFerramentaViga(
             scene.add(viga);
         }
 
+        // Identifica se o elemento é um pilar vertical.
+        const ehPilar =
+            Math.abs(direcao.x) < 0.0001 &&
+            Math.abs(direcao.z) < 0.0001;
+
         definirDadosObjeto(viga, {
             id: viga.userData.id,
             tipo: 'viga',
@@ -262,7 +312,8 @@ export function criarFerramentaViga(
             },
 
             propriedades: {
-                material: 'estrutura'
+                material: 'estrutura',
+                elemento: ehPilar ? 'pilar' : 'viga'
             }
         });
 
@@ -286,19 +337,23 @@ export function criarFerramentaViga(
         variacaoAltura = 0;
 
         removerPreview();
+        linhasDimensao.limpar();
+        sistemaSnap.limpar();
+
         indicador.visible = false;
+        ocultarInformacoesCriacao();
     }
 
     function aoMoverMouse(event) {
         if (!ativa) return;
 
-        // Primeira etapa: identificar superfície ou ponta de viga
+        // Primeira etapa: identificar superfície ou ponto de conexão
         if (etapaCriacao === 0 && !vigaEmEdicao) {
 
-            const ponta = obterPontaProxima(event);
+            const encaixe = sistemaSnap.detectar(event);
 
-            if (ponta) {
-                indicador.position.copy(ponta);
+            if (encaixe) {
+                indicador.position.copy(encaixe.posicao);
                 indicador.position.y += 0.83;
                 indicador.visible = true;
                 return;
@@ -326,6 +381,8 @@ export function criarFerramentaViga(
 
             // Modo vertical: definir altura do pilar
             if (modoVertical) {
+                sistemaSnap.limpar();
+
                 const diferenca = alturaReferenciaMouse - event.clientY;
 
                 variacaoAltura = Math.max(
@@ -348,10 +405,12 @@ export function criarFerramentaViga(
                 return;
             }
 
-            // Modo horizontal
-            const ponta = obterPontaProxima(event);
+            // Modo horizontal: procurar ponto de conexão
+            const encaixe = sistemaSnap.detectar(event);
 
-            if (ponta) {
+            if (encaixe) {
+                const ponta = encaixe.posicao.clone();
+
                 indicador.position.copy(ponta);
                 indicador.position.y += 0.83;
                 indicador.visible = true;
@@ -384,8 +443,8 @@ export function criarFerramentaViga(
 
         // Terceira etapa: definir altura
         if (etapaCriacao === 2) {
+            sistemaSnap.limpar();
 
-            // Se conectou a outra ponta, mantém a posição exata
             if (pontaFinalConectada) {
                 indicador.position.copy(pontoFinal);
                 indicador.position.y += 0.83;
@@ -422,11 +481,10 @@ export function criarFerramentaViga(
         // Primeiro clique
         if (etapaCriacao === 0 && !vigaEmEdicao) {
 
-            // Verifica se o clique está próximo de uma ponta existente
-            const ponta = obterPontaProxima(event);
+            const encaixe = sistemaSnap.detectar(event);
 
-            if (ponta) {
-                pontoInicial = ponta.clone();
+            if (encaixe) {
+                pontoInicial = encaixe.posicao.clone();
                 nivelBase = pontoInicial.y;
 
             } else {
@@ -443,6 +501,16 @@ export function criarFerramentaViga(
                 );
             }
 
+            if (!estaDentroDaArea(pontoInicial)) {
+                ativar(false);
+
+                if (aoDesativar) {
+                    aoDesativar();
+                }
+
+                return;
+            }
+
             alturaReferenciaMouse = event.clientY;
             variacaoAltura = 0.5;
 
@@ -453,7 +521,7 @@ export function criarFerramentaViga(
         // Segundo clique
         if (etapaCriacao === 1) {
 
-            // Modo vertical: finalizar com o segundo clique
+            // Modo vertical: finalizar pilar
             if (modoVertical) {
                 const altura = Math.max(
                     0.5,
@@ -462,6 +530,11 @@ export function criarFerramentaViga(
 
                 const fim = pontoInicial.clone();
                 fim.y += altura;
+
+                if (!vigaDentroDaArea(pontoInicial, fim)) {
+                    cancelarPorLimite();
+                    return;
+                }
 
                 const finalizada = finalizarViga(
                     pontoInicial,
@@ -486,13 +559,13 @@ export function criarFerramentaViga(
                 return;
             }
 
-            // Modo horizontal
-            const ponta = obterPontaProxima(event);
+            // Modo horizontal: procurar ponto de conexão
+            const encaixe = sistemaSnap.detectar(event);
 
             let posicao;
 
-            if (ponta) {
-                posicao = ponta.clone();
+            if (encaixe) {
+                posicao = encaixe.posicao.clone();
                 pontaFinalConectada = true;
 
             } else {
@@ -508,6 +581,11 @@ export function criarFerramentaViga(
             const dz = posicao.z - pontoInicial.z;
 
             if (Math.sqrt(dx * dx + dy * dy + dz * dz) === 0) return;
+
+            if (!vigaDentroDaArea(pontoInicial, posicao)) {
+                cancelarPorLimite();
+                return;
+            }
 
             pontoFinal = posicao.clone();
 
@@ -530,6 +608,11 @@ export function criarFerramentaViga(
 
             if (!pontaFinalConectada) {
                 fim.y = nivelBase + variacaoAltura;
+            }
+
+            if (!vigaDentroDaArea(pontoInicial, fim)) {
+                cancelarPorLimite();
+                return;
             }
 
             const finalizada = finalizarViga(
@@ -567,6 +650,38 @@ export function criarFerramentaViga(
             limparCriacao();
         }
     }
+
+    function cancelarPorLimite() {
+        ativar(false);
+
+        if (aoDesativar) {
+            aoDesativar();
+        }
+    }
+
+    function cancelar() {
+        const haviaOperacao = ativa ||
+            vigaEmEdicao !== null ||
+            etapaCriacao > 0;
+
+        if (!haviaOperacao) return false;
+
+        // Restaura a viga original, caso esteja em edição.
+        if (vigaEmEdicao) {
+            vigaEmEdicao.visible = true;
+            vigaEmEdicao = null;
+            aoConcluirEdicao = null;
+        }
+
+        // Limpa a criação ou edição atual.
+        limparCriacao();
+
+        ativa = false;
+
+        // Não altera modoVertical.
+        return true;
+    }
+
 
     function iniciarEdicao(viga, callback) {
         if (!viga || viga.userData.tipo !== 'viga') return;
@@ -662,6 +777,7 @@ export function criarFerramentaViga(
 
     return {
         ativar,
-        iniciarEdicao
+        iniciarEdicao,
+        cancelar
     };
 }

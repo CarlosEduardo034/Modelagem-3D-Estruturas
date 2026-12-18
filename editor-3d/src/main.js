@@ -11,6 +11,8 @@ import { criarFerramentaLaje } from './tools/slab-tool.js';
 import { criarFerramentaViga } from './tools/beam-tool.js';
 import { criarFerramentaTriangulo } from './tools/triangle-tool.js';
 import { criarFerramentaTelhado } from './tools/roof-tool.js';
+import { criarFerramentaEstruturaSolar } from './tools/solar-structure-tool.js';
+import { criarFerramentaPlacaSolar } from './tools/solar-panel-tool.js';
 import './style.css';
 
 // Elementos HTML
@@ -22,6 +24,8 @@ const statusFerramenta = document.querySelector('#tool-status');
 const botaoCentralizar = document.querySelector('#reset-camera');
 const botaoTriangulo = document.querySelector('#triangle-tool');
 const botaoTelhado = document.querySelector('#roof-tool');
+const botaoEstruturaSolar = document.querySelector('#solar-structure-tool');
+const botaoPlacaSolar = document.querySelector('#solar-panel-tool');
 
 if (!app ||
     !botaoParede ||
@@ -30,7 +34,9 @@ if (!app ||
     !botaoTriangulo ||
     !statusFerramenta ||
     !botaoCentralizar ||
-    !botaoTelhado
+    !botaoTelhado ||
+    !botaoEstruturaSolar ||
+    !botaoPlacaSolar
 ) {
     throw new Error('Elementos da interface não encontrados.');
 }
@@ -65,28 +71,32 @@ const ferramentaParede = criarFerramentaParede(
     camera,
     renderer,
     controls,
-    sistemaSuperficies
+    sistemaSuperficies,
+    () => sincronizarMenuAposDesativacao(botaoParede)
 );
 
 const ferramentaLaje = criarFerramentaLaje(
     scene,
     camera,
     renderer,
-    sistemaSuperficies
+    sistemaSuperficies,
+    () => sincronizarMenuAposDesativacao(botaoLaje)
 );
 
 const ferramentaViga = criarFerramentaViga(
     scene,
     camera,
     renderer,
-    sistemaSuperficies
+    sistemaSuperficies,
+    () => sincronizarMenuAposDesativacao(botaoViga)
 );
 
 const ferramentaTriangulo = criarFerramentaTriangulo(
     scene,
     camera,
     renderer,
-    sistemaSuperficies
+    sistemaSuperficies,
+    () => sincronizarMenuAposDesativacao(botaoTriangulo)
 );
 
 const ferramentaTelhado = criarFerramentaTelhado(
@@ -97,6 +107,39 @@ const ferramentaTelhado = criarFerramentaTelhado(
         statusFerramenta.textContent = mensagem;
     }
 );
+
+const ferramentaEstruturaSolar = criarFerramentaEstruturaSolar(
+    scene,
+    camera,
+    renderer,
+    sistemaSuperficies,
+    (mensagem) => {
+        statusFerramenta.textContent = mensagem;
+    }
+);
+
+const ferramentaPlacaSolar = criarFerramentaPlacaSolar(
+    scene,
+    camera,
+    renderer,
+    (mensagem) => {
+        statusFerramenta.textContent = mensagem;
+    }
+);
+
+// Controle da ferramenta que está em edição
+let ferramentaEmEdicao = null;
+
+function sincronizarMenuAposDesativacao(botao) {
+    botao.classList.remove('active');
+
+    ferramentaEmEdicao = null;
+
+    ferramentaSelecao.ativar(true);
+
+    statusFerramenta.textContent =
+        'Selecione uma ferramenta';
+}
 
 // Ferramenta de seleção
 const ferramentaSelecao = criarFerramentaSelecao(
@@ -109,37 +152,55 @@ const ferramentaSelecao = criarFerramentaSelecao(
 
         // Edição de parede
         if (objeto.userData.tipo === 'parede') {
+            ferramentaEmEdicao = ferramentaParede;
+
             statusFerramenta.textContent =
                 'Editando parede: ajuste o ponto final';
+
             ferramentaParede.iniciarEdicao(objeto, () => {
+                ferramentaEmEdicao = null;
                 ferramentaSelecao.ativar(true);
-                statusFerramenta.textContent = 'Selecione uma ferramenta';
+                statusFerramenta.textContent =
+                    'Selecione uma ferramenta';
             });
         }
 
         // Edição de laje
         if (objeto.userData.tipo === 'laje') {
+            ferramentaEmEdicao = ferramentaLaje;
+
             statusFerramenta.textContent =
                 'Editando laje: defina o primeiro canto';
+
             ferramentaLaje.iniciarEdicao(objeto, () => {
+                ferramentaEmEdicao = null;
                 ferramentaSelecao.ativar(true);
-                statusFerramenta.textContent = 'Selecione uma ferramenta';
+                statusFerramenta.textContent =
+                    'Selecione uma ferramenta';
             });
         }
 
         // Edição de viga
         if (objeto.userData.tipo === 'viga') {
+            ferramentaEmEdicao = ferramentaViga;
+
             statusFerramenta.textContent =
                 'Editando viga: ajuste o comprimento e a inclinação';
+
             ferramentaViga.iniciarEdicao(objeto, () => {
+                ferramentaEmEdicao = null;
                 ferramentaSelecao.ativar(true);
-                statusFerramenta.textContent = 'Selecione uma ferramenta';
+                statusFerramenta.textContent =
+                    'Selecione uma ferramenta';
             });
         }
 
-        // Edição de telhado
+        // Seleção de telhado
         if (objeto.userData.tipo === 'telhado') {
+            ferramentaEmEdicao = null;
+
             ferramentaSelecao.ativar(true);
+
             statusFerramenta.textContent =
                 'Telhado selecionado: utilize Apagar para removê-lo.';
         }
@@ -156,12 +217,16 @@ botaoParede.addEventListener('click', () => {
     ferramentaTriangulo.ativar(false);
     ferramentaTelhado.ativar(false);
     ferramentaSelecao.ativar(!ativar);
+    ferramentaEstruturaSolar.ativar(false);
+    ferramentaPlacaSolar.ativar(false);
 
     botaoParede.classList.toggle('active', ativar);
     botaoLaje.classList.remove('active');
     botaoViga.classList.remove('active');
     botaoTriangulo.classList.remove('active');
     botaoTelhado.classList.remove('active');
+    botaoEstruturaSolar.classList.remove('active');
+    botaoPlacaSolar.classList.remove('active');
 
     statusFerramenta.textContent = ativar ?
         'Criação de parede: defina o ponto inicial' :
@@ -178,12 +243,16 @@ botaoLaje.addEventListener('click', () => {
     ferramentaTriangulo.ativar(false);
     ferramentaTelhado.ativar(false);
     ferramentaSelecao.ativar(!ativar);
+    ferramentaEstruturaSolar.ativar(false);
+    ferramentaPlacaSolar.ativar(false);
 
     botaoLaje.classList.toggle('active', ativar);
     botaoParede.classList.remove('active');
     botaoViga.classList.remove('active');
     botaoTriangulo.classList.remove('active');
     botaoTelhado.classList.remove('active');
+    botaoEstruturaSolar.classList.remove('active');
+    botaoPlacaSolar.classList.remove('active');
 
     statusFerramenta.textContent = ativar ?
         'Criação de laje: defina o primeiro canto' :
@@ -200,12 +269,16 @@ botaoViga.addEventListener('click', () => {
     ferramentaTriangulo.ativar(false);
     ferramentaTelhado.ativar(false);
     ferramentaSelecao.ativar(!ativar);
+    ferramentaEstruturaSolar.ativar(false);
+    ferramentaPlacaSolar.ativar(false);
 
     botaoViga.classList.toggle('active', ativar);
     botaoParede.classList.remove('active');
     botaoLaje.classList.remove('active');
     botaoTriangulo.classList.remove('active');
     botaoTelhado.classList.remove('active');
+    botaoEstruturaSolar.classList.remove('active');
+    botaoPlacaSolar.classList.remove('active');
 
     statusFerramenta.textContent = ativar ?
         'Criação de viga: defina o ponto inicial' :
@@ -221,13 +294,16 @@ botaoTriangulo.addEventListener('click', () => {
     ferramentaViga.ativar(false);
     ferramentaTelhado.ativar(false);
     ferramentaSelecao.ativar(!ativar);
+    ferramentaEstruturaSolar.ativar(false);
+    ferramentaPlacaSolar.ativar(false);
 
     botaoTriangulo.classList.toggle('active', ativar);
-
     botaoParede.classList.remove('active');
     botaoLaje.classList.remove('active');
     botaoViga.classList.remove('active');
     botaoTelhado.classList.remove('active');
+    botaoEstruturaSolar.classList.remove('active');
+    botaoPlacaSolar.classList.remove('active');
 
     statusFerramenta.textContent = ativar ?
         'Criação de triângulo: defina o ponto inicial' :
@@ -243,16 +319,147 @@ botaoTelhado.addEventListener('click', () => {
     ferramentaViga.ativar(false);
     ferramentaTriangulo.ativar(false);
     ferramentaSelecao.ativar(!ativar);
+    ferramentaEstruturaSolar.ativar(false);
+    ferramentaPlacaSolar.ativar(false);
 
     botaoTelhado.classList.toggle('active', ativar);
     botaoParede.classList.remove('active');
     botaoLaje.classList.remove('active');
     botaoViga.classList.remove('active');
     botaoTriangulo.classList.remove('active');
+    botaoEstruturaSolar.classList.remove('active');
+    botaoPlacaSolar.classList.remove('active');
 
     statusFerramenta.textContent = ativar ?
         'Telhado: selecione a primeira ponta de uma viga.' :
         'Selecione uma ferramenta';
+});
+
+// Ferramenta de estrutura solar
+botaoEstruturaSolar.addEventListener('click', () => {
+    const ativar = !botaoEstruturaSolar.classList.contains('active');
+
+    ferramentaEstruturaSolar.ativar(ativar);
+    ferramentaParede.ativar(false);
+    ferramentaLaje.ativar(false);
+    ferramentaViga.ativar(false);
+    ferramentaTriangulo.ativar(false);
+    ferramentaTelhado.ativar(false);
+    ferramentaSelecao.ativar(!ativar);
+    ferramentaPlacaSolar.ativar(false);
+
+    botaoEstruturaSolar.classList.toggle('active', ativar);
+    botaoParede.classList.remove('active');
+    botaoLaje.classList.remove('active');
+    botaoViga.classList.remove('active');
+    botaoTriangulo.classList.remove('active');
+    botaoTelhado.classList.remove('active');
+    botaoPlacaSolar.classList.remove('active');
+
+    statusFerramenta.textContent = ativar ?
+        'Estrutura solar: selecione uma superfície de apoio.' :
+        'Selecione uma ferramenta';
+});
+
+// Ferramenta de placas solares
+botaoPlacaSolar.addEventListener('click', () => {
+    const ativar = !botaoPlacaSolar.classList.contains('active');
+
+    ferramentaPlacaSolar.ativar(ativar);
+    ferramentaParede.ativar(false);
+    ferramentaLaje.ativar(false);
+    ferramentaViga.ativar(false);
+    ferramentaTriangulo.ativar(false);
+    ferramentaTelhado.ativar(false);
+    ferramentaEstruturaSolar.ativar(false);
+    ferramentaSelecao.ativar(!ativar);
+
+    botaoPlacaSolar.classList.toggle('active', ativar);
+    botaoParede.classList.remove('active');
+    botaoLaje.classList.remove('active');
+    botaoViga.classList.remove('active');
+    botaoTriangulo.classList.remove('active');
+    botaoTelhado.classList.remove('active');
+    botaoEstruturaSolar.classList.remove('active');
+
+    statusFerramenta.textContent = ativar ?
+        'Placa solar: passe o mouse sobre uma estrutura.' :
+        'Selecione uma ferramenta';
+});
+
+// Cancelamento de operações com a tecla Esc
+window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+
+    // Não interfere quando o usuário está digitando.
+    const elemento = document.activeElement;
+
+    if (
+        elemento &&
+        (
+            elemento.tagName === 'INPUT' ||
+            elemento.tagName === 'TEXTAREA' ||
+            elemento.tagName === 'SELECT' ||
+            elemento.isContentEditable
+        )
+    ) {
+        return;
+    }
+
+    let ferramentaParaCancelar = ferramentaEmEdicao;
+
+    // Se não estiver editando, identifica a ferramenta de criação ativa.
+    if (!ferramentaParaCancelar) {
+        if (botaoParede.classList.contains('active')) {
+            ferramentaParaCancelar = ferramentaParede;
+        } else if (botaoLaje.classList.contains('active')) {
+            ferramentaParaCancelar = ferramentaLaje;
+        } else if (botaoViga.classList.contains('active')) {
+            ferramentaParaCancelar = ferramentaViga;
+        } else if (botaoTriangulo.classList.contains('active')) {
+            ferramentaParaCancelar = ferramentaTriangulo;
+        } else if (botaoTelhado.classList.contains('active')) {
+            ferramentaParaCancelar = ferramentaTelhado;
+        } else if (botaoEstruturaSolar.classList.contains('active')) {
+            ferramentaParaCancelar = ferramentaEstruturaSolar;
+        } else if (botaoPlacaSolar.classList.contains('active')) {
+            ferramentaParaCancelar = ferramentaPlacaSolar;
+        }
+    }
+
+    // Sem operação ativa, não faz nada.
+    if (!ferramentaParaCancelar) return;
+
+    const cancelado = ferramentaParaCancelar.cancelar();
+
+    if (!cancelado) return;
+
+    // Desativa todas as ferramentas.
+    ferramentaParede.ativar(false);
+    ferramentaLaje.ativar(false);
+    ferramentaViga.ativar(false);
+    ferramentaTriangulo.ativar(false);
+    ferramentaTelhado.ativar(false);
+    ferramentaEstruturaSolar.ativar(false);
+    ferramentaPlacaSolar.ativar(false);
+
+    // Limpa o controle de edição.
+    ferramentaEmEdicao = null;
+
+    // Remove o destaque dos botões.
+    botaoParede.classList.remove('active');
+    botaoLaje.classList.remove('active');
+    botaoViga.classList.remove('active');
+    botaoTriangulo.classList.remove('active');
+    botaoTelhado.classList.remove('active');
+    botaoEstruturaSolar.classList.remove('active');
+    botaoPlacaSolar.classList.remove('active');
+
+    // Retorna à seleção.
+    ferramentaSelecao.ativar(true);
+
+    statusFerramenta.textContent =
+        'Operação cancelada. Selecione uma ferramenta.';
 });
 
 // Redimensionamento

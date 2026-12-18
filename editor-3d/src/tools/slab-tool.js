@@ -1,26 +1,24 @@
 import * as THREE from 'three';
 import { definirDadosObjeto } from '../systems/object-data.js';
+import { criarSistemaLinhasDimensao } from '../systems/dimension-lines.js';
+import { criarSistemaSnap } from '../systems/snap-system.js';
+import { criarMaterialLaje, descartarMaterialParede } from '../systems/wall-materials.js';
+import { atualizarInformacoesCriacao, ocultarInformacoesCriacao } from '../systems/creation-info.js';
+import { estaDentroDaArea, pontosDentroDaArea } from '../systems/creation-boundaries.js';
 
-export function criarFerramentaLaje(
-    scene,
-    camera,
-    renderer,
-    sistemaSuperficies
-) {
+export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies, aoDesativar = null) {
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
 
     const espessuraPadrao = 0.15;
+    const linhasDimensao = criarSistemaLinhasDimensao(scene);
+    const sistemaSnap = criarSistemaSnap(scene, camera, renderer);
 
     const materialPreview = new THREE.MeshStandardMaterial({
         color: 0x2196f3,
         transparent: true,
         opacity: 0.5,
         depthWrite: false
-    });
-
-    const materialFinal = new THREE.MeshStandardMaterial({
-        color: 0xe0e0e0
     });
 
     let ativa = false;
@@ -84,6 +82,18 @@ export function criarFerramentaLaje(
         );
     }
 
+    function obterPosicaoComSnap(event) {
+        const encaixe = sistemaSnap.detectar(event);
+        if (encaixe) {
+            return new THREE.Vector3(
+                encaixe.posicao.x,
+                nivelBase,
+                encaixe.posicao.z
+            );
+        }
+        return obterPosicao(event);
+    }
+
     function removerPreview() {
         if (!preview) return;
 
@@ -93,13 +103,48 @@ export function criarFerramentaLaje(
         preview = null;
     }
 
+    function atualizarPainelLaje(inicio, fim) {
+        const comprimento = Math.abs(fim.x - inicio.x);
+        const largura = Math.abs(fim.z - inicio.z);
+
+        atualizarInformacoesCriacao(
+            objetoEditando ? 'Editando laje' : 'Criando laje', {
+                comprimento,
+                largura,
+                espessura: espessuraPadrao,
+                angulo: 0
+            }
+        );
+    }
+
+    function lajeDentroDaArea(inicio, fim) {
+        const minimoX = Math.min(inicio.x, fim.x);
+        const maximoX = Math.max(inicio.x, fim.x);
+
+        const minimoZ = Math.min(inicio.z, fim.z);
+        const maximoZ = Math.max(inicio.z, fim.z);
+
+        const cantos = [
+            new THREE.Vector3(minimoX, nivelBase, minimoZ),
+            new THREE.Vector3(minimoX, nivelBase, maximoZ),
+            new THREE.Vector3(maximoX, nivelBase, minimoZ),
+            new THREE.Vector3(maximoX, nivelBase, maximoZ)
+        ];
+
+        return pontosDentroDaArea(cantos);
+    }
+
     function atualizarPreview(inicio, fim) {
         const comprimento = Math.abs(fim.x - inicio.x);
         const largura = Math.abs(fim.z - inicio.z);
 
-        if (comprimento === 0 || largura === 0) {
+        if (
+            comprimento === 0 ||
+            largura === 0 ||
+            !lajeDentroDaArea(inicio, fim)
+        ) {
             removerPreview();
-            return;
+            return false;
         }
 
         removerPreview();
@@ -122,13 +167,19 @@ export function criarFerramentaLaje(
         );
 
         scene.add(preview);
+
+        return true;
     }
 
     function finalizarLaje(inicio, fim) {
         const comprimento = Math.abs(fim.x - inicio.x);
         const largura = Math.abs(fim.z - inicio.z);
 
-        if (comprimento === 0 || largura === 0) {
+        if (
+            comprimento === 0 ||
+            largura === 0 ||
+            !lajeDentroDaArea(inicio, fim)
+        ) {
             return false;
         }
 
@@ -146,8 +197,25 @@ export function criarFerramentaLaje(
 
         // Edição de uma laje existente
         if (objetoEditando) {
+            const propriedadesAnteriores =
+                objetoEditando.userData.propriedades || {};
+
+            const tipoMaterial = propriedadesAnteriores.material || 'concreto';
+            const corPeca = propriedadesAnteriores.corPeca || '#e0e0e0';
+            const corJunta = propriedadesAnteriores.corJunta || '#777777';
+
+            const materialAnterior = objetoEditando.material;
+
             objetoEditando.geometry.dispose();
             objetoEditando.geometry = geometria;
+
+            objetoEditando.material = criarMaterialLaje(
+                tipoMaterial,
+                corPeca,
+                corJunta,
+                comprimento,
+                largura
+            );
 
             objetoEditando.position.copy(posicao);
             objetoEditando.visible = true;
@@ -165,14 +233,19 @@ export function criarFerramentaLaje(
                 },
 
                 propriedades: {
-                    material: 'concreto'
+                    ...propriedadesAnteriores
                 }
             });
 
-            // Mantém compatibilidade com as ferramentas atuais
             objetoEditando.userData.espessura = espessuraPadrao;
             objetoEditando.userData.comprimento = comprimento;
             objetoEditando.userData.largura = largura;
+
+            if (Array.isArray(materialAnterior)) {
+                materialAnterior.forEach(descartarMaterialParede);
+            } else {
+                descartarMaterialParede(materialAnterior);
+            }
 
             objetoEditando = null;
 
@@ -187,10 +260,15 @@ export function criarFerramentaLaje(
             return true;
         }
 
-        // Criação de uma nova laje
         const laje = new THREE.Mesh(
             geometria,
-            materialFinal.clone()
+            criarMaterialLaje(
+                'concreto',
+                '#e0e0e0',
+                '#777777',
+                comprimento,
+                largura
+            )
         );
 
         laje.position.copy(posicao);
@@ -210,7 +288,9 @@ export function criarFerramentaLaje(
             },
 
             propriedades: {
-                material: 'concreto'
+                material: 'concreto',
+                corPeca: '#e0e0e0',
+                corJunta: '#777777'
             }
         });
 
@@ -229,15 +309,28 @@ export function criarFerramentaLaje(
         nivelBase = 0;
 
         removerPreview();
+        linhasDimensao.limpar();
+        sistemaSnap.limpar();
 
         indicador.visible = false;
+
+        ocultarInformacoesCriacao();
     }
 
     function aoMoverMouse(event) {
         if (!ativa) return;
 
-        // Antes do primeiro clique: identificar superfície
+        // Antes do primeiro clique: identificar superfície ou encaixe
         if (!pontoInicial && !objetoEditando) {
+            const encaixe = sistemaSnap.detectar(event);
+
+            if (encaixe) {
+                indicador.position.copy(encaixe.posicao);
+                indicador.position.y += 0.83;
+                indicador.visible = true;
+                return;
+            }
+
             const superficie = sistemaSuperficies.detectar(event);
 
             if (!superficie) {
@@ -255,7 +348,7 @@ export function criarFerramentaLaje(
             return;
         }
 
-        const posicao = obterPosicao(event);
+        const posicao = obterPosicaoComSnap(event);
 
         if (!posicao) return;
 
@@ -268,7 +361,25 @@ export function criarFerramentaLaje(
         indicador.visible = true;
 
         if (pontoInicial) {
-            atualizarPreview(pontoInicial, posicao);
+            const previewValido = atualizarPreview(
+                pontoInicial,
+                posicao
+            );
+
+            if (previewValido) {
+                linhasDimensao.atualizarLaje(
+                    pontoInicial,
+                    posicao
+                );
+
+                atualizarPainelLaje(
+                    pontoInicial,
+                    posicao
+                );
+            } else {
+                linhasDimensao.limpar();
+                ocultarInformacoesCriacao();
+            }
         }
     }
 
@@ -278,32 +389,74 @@ export function criarFerramentaLaje(
         // Primeiro clique
         if (!pontoInicial) {
             if (objetoEditando) {
-                const posicao = obterPosicao(event);
+                const posicao = obterPosicaoComSnap(event);
 
                 if (!posicao) return;
 
+                if (!estaDentroDaArea(posicao)) {
+                    ativar(false);
+                    if (aoDesativar) {
+                        aoDesativar();
+                    }
+                    return;
+                }
+
                 pontoInicial = posicao;
             } else {
-                const superficie = sistemaSuperficies.detectar(event);
+                const encaixe = sistemaSnap.detectar(event);
 
-                if (!superficie) return;
+                if (encaixe) {
+                    nivelBase = encaixe.posicao.y;
 
-                nivelBase = superficie.nivelBase;
+                    const posicao = encaixe.posicao.clone();
 
-                pontoInicial = new THREE.Vector3(
-                    ajustarGrade(superficie.ponto.x),
-                    nivelBase,
-                    ajustarGrade(superficie.ponto.z)
-                );
+                    if (!estaDentroDaArea(posicao)) {
+                        ativar(false);
+                        if (aoDesativar) {
+                            aoDesativar();
+                        }
+                        return;
+                    }
+
+                    pontoInicial = posicao;
+                } else {
+                    const superficie = sistemaSuperficies.detectar(event);
+
+                    if (!superficie) return;
+
+                    nivelBase = superficie.nivelBase;
+
+                    const posicao = new THREE.Vector3(
+                        ajustarGrade(superficie.ponto.x),
+                        nivelBase,
+                        ajustarGrade(superficie.ponto.z)
+                    );
+
+                    if (!estaDentroDaArea(posicao)) {
+                        ativar(false);
+
+                        if (aoDesativar) {
+                            aoDesativar();
+                        }
+
+                        return;
+                    }
+
+                    pontoInicial = posicao;
+                }
             }
 
             return;
         }
 
         // Segundo clique
-        const posicao = obterPosicao(event);
+        const posicao = obterPosicaoComSnap(event);
 
         if (!posicao) return;
+
+        if (!lajeDentroDaArea(pontoInicial, posicao)) {
+            return;
+        }
 
         finalizarLaje(pontoInicial, posicao);
     }
@@ -350,6 +503,28 @@ export function criarFerramentaLaje(
         }
     }
 
+
+    function cancelar() {
+        const haviaOperacao = ativa || objetoEditando !== null;
+
+        if (!haviaOperacao) return false;
+
+        // Restaura a laje original, caso esteja em edição.
+        if (objetoEditando) {
+            objetoEditando.visible = true;
+            objetoEditando = null;
+            aoConcluirEdicao = null;
+        }
+
+        // Descarta a criação ou edição atual.
+        limparCriacao();
+
+        ativa = false;
+
+        return true;
+    }
+
+
     function iniciarEdicao(laje, callback) {
         limparCriacao();
 
@@ -371,6 +546,7 @@ export function criarFerramentaLaje(
 
     return {
         ativar,
-        iniciarEdicao
+        iniciarEdicao,
+        cancelar
     };
 }

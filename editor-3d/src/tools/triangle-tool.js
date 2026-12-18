@@ -1,17 +1,24 @@
 import * as THREE from 'three';
 import { definirDadosObjeto } from '../systems/object-data.js';
+import { criarSistemaLinhasDimensao } from '../systems/dimension-lines.js';
+import { criarSistemaSnap } from '../systems/snap-system.js';
+import { atualizarInformacoesCriacao, ocultarInformacoesCriacao } from '../systems/creation-info.js';
+import { pontosDentroDaArea, estaDentroDaArea } from '../systems/creation-boundaries.js';
 
 export function criarFerramentaTriangulo(
     scene,
     camera,
     renderer,
-    sistemaSuperficies
+    sistemaSuperficies,
+    aoDesativar = null
 ) {
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
 
     const secaoPadrao = 0.15;
     const alturaMinima = 0.5;
+    const linhasDimensao = criarSistemaLinhasDimensao(scene);
+    const sistemaSnap = criarSistemaSnap(scene, camera, renderer);
 
     const plano = new THREE.Plane(
         new THREE.Vector3(0, 1, 0),
@@ -58,6 +65,43 @@ export function criarFerramentaTriangulo(
         return Math.round(valor * 2) / 2;
     }
 
+    function ripaDentroDaArea(inicio, fim) {
+        const direcao = fim.clone().sub(inicio);
+
+        if (direcao.length() === 0) return false;
+
+        direcao.normalize();
+
+        const rotacao = new THREE.Quaternion()
+            .setFromUnitVectors(
+                new THREE.Vector3(1, 0, 0),
+                direcao
+            );
+
+        const eixoY = new THREE.Vector3(0, 1, 0)
+            .applyQuaternion(rotacao);
+
+        const eixoZ = new THREE.Vector3(0, 0, 1)
+            .applyQuaternion(rotacao);
+
+        const metadeSecao = secaoPadrao / 2;
+        const pontos = [];
+
+        [inicio, fim].forEach(extremidade => {
+            for (const sinalY of[-1, 1]) {
+                for (const sinalZ of[-1, 1]) {
+                    const canto = extremidade.clone()
+                        .add(eixoY.clone().multiplyScalar(sinalY * metadeSecao))
+                        .add(eixoZ.clone().multiplyScalar(sinalZ * metadeSecao));
+
+                    pontos.push(canto);
+                }
+            }
+        });
+
+        return pontosDentroDaArea(pontos);
+    }
+
     function atualizarMouse(event) {
         const rect = renderer.domElement.getBoundingClientRect();
 
@@ -65,53 +109,6 @@ export function criarFerramentaTriangulo(
         mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
         raycaster.setFromCamera(mouse, camera);
-    }
-
-    function obterPontaProxima(event) {
-        const rect = renderer.domElement.getBoundingClientRect();
-
-        let melhorPonta = null;
-        let menorDistancia = 18;
-
-        scene.updateMatrixWorld(true);
-        camera.updateMatrixWorld(true);
-
-        scene.traverse((objeto) => {
-            if (!objeto.isMesh ||
-                objeto.userData.tipo !== 'viga'
-            ) {
-                return;
-            }
-
-            const pontos = [
-                objeto.userData.pontoInicial,
-                objeto.userData.pontoFinal
-            ];
-
-            pontos.forEach((dadosPonto) => {
-                if (!dadosPonto) return;
-
-                const ponto = new THREE.Vector3(...dadosPonto);
-                const projetado = ponto.clone().project(camera);
-
-                if (projetado.z < -1 || projetado.z > 1) return;
-
-                const x = rect.left + (projetado.x + 1) * rect.width / 2;
-                const y = rect.top + (1 - projetado.y) * rect.height / 2;
-
-                const distancia = Math.hypot(
-                    event.clientX - x,
-                    event.clientY - y
-                );
-
-                if (distancia < menorDistancia) {
-                    menorDistancia = distancia;
-                    melhorPonta = ponto;
-                }
-            });
-        });
-
-        return melhorPonta;
     }
 
     function obterPosicao(event) {
@@ -180,6 +177,37 @@ export function criarFerramentaTriangulo(
         return { A, B, C };
     }
 
+    function atualizarPainelTriangulo(A, B, C) {
+        // Comprimento dos lados
+        const ladoAB = A.distanceTo(B);
+        const ladoBC = B.distanceTo(C);
+        const ladoCA = C.distanceTo(A);
+
+        // Ângulos internos
+        const anguloA = B.clone()
+            .sub(A)
+            .angleTo(C.clone().sub(A)) * (180 / Math.PI);
+
+        const anguloB = A.clone()
+            .sub(B)
+            .angleTo(C.clone().sub(B)) * (180 / Math.PI);
+
+        const anguloC = A.clone()
+            .sub(C)
+            .angleTo(B.clone().sub(C)) * (180 / Math.PI);
+
+        atualizarInformacoesCriacao(
+            'Criando triângulo', {
+                ladoAB,
+                ladoBC,
+                ladoCA,
+                anguloA,
+                anguloB,
+                anguloC
+            }
+        );
+    }
+
     function inverterOrientacao() {
         if (!pontoInicial || !pontoFinal) return;
 
@@ -204,7 +232,7 @@ export function criarFerramentaTriangulo(
     function atualizarPreview() {
         removerPreviews();
 
-        if (!pontoInicial || !pontoFinal) return;
+        if (!pontoInicial || !pontoFinal) return false;
 
         const { A, B, C } = obterPontosTriangulo(altura);
 
@@ -213,6 +241,18 @@ export function criarFerramentaTriangulo(
             [B, C],
             [C, A]
         ];
+
+        // Verifica se todas as ripas estão dentro da área.
+        const todasValidas = pecas.every(([inicio, fim]) =>
+            ripaDentroDaArea(inicio, fim)
+        );
+
+        if (!todasValidas) {
+            linhasDimensao.limpar();
+            ocultarInformacoesCriacao();
+            indicador.visible = false;
+            return false;
+        }
 
         pecas.forEach(([inicio, fim]) => {
             const ripa = criarRipa(
@@ -227,6 +267,9 @@ export function criarFerramentaTriangulo(
             scene.add(ripa);
         });
 
+        linhasDimensao.atualizarTriangulo(A, B, C);
+        atualizarPainelTriangulo(A, B, C);
+
         indicador.position.set(
             C.x,
             C.y + 0.83,
@@ -234,6 +277,8 @@ export function criarFerramentaTriangulo(
         );
 
         indicador.visible = true;
+
+        return true;
     }
 
     function finalizarRipa(inicio, fim) {
@@ -276,17 +321,24 @@ export function criarFerramentaTriangulo(
 
     function finalizarTriangulo() {
         const { A, B, C } = obterPontosTriangulo(altura);
+        const pecas = [
+            [A, B],
+            [B, C],
+            [C, A]
+        ];
 
-        // Base
+        const todasValidas = pecas.every(([inicio, fim]) =>
+            ripaDentroDaArea(inicio, fim)
+        );
+
+        if (!todasValidas) return false;
+
         finalizarRipa(A, B);
-
-        // Montante vertical
         finalizarRipa(B, C);
-
-        // Diagonal
         finalizarRipa(C, A);
 
         limparCriacao();
+        return true;
     }
 
     function limparCriacao() {
@@ -300,7 +352,11 @@ export function criarFerramentaTriangulo(
         altura = alturaMinima;
 
         removerPreviews();
+        linhasDimensao.limpar();
+        sistemaSnap.limpar();
+
         indicador.visible = false;
+        ocultarInformacoesCriacao();
     }
 
     function aoMoverMouse(event) {
@@ -308,10 +364,10 @@ export function criarFerramentaTriangulo(
 
         // Primeira etapa: escolher o ponto inicial
         if (etapaCriacao === 0) {
-            const ponta = obterPontaProxima(event);
+            const encaixe = sistemaSnap.detectar(event);
 
-            if (ponta) {
-                indicador.position.copy(ponta);
+            if (encaixe) {
+                indicador.position.copy(encaixe.posicao);
                 indicador.position.y += 0.83;
                 indicador.visible = true;
                 return;
@@ -336,16 +392,30 @@ export function criarFerramentaTriangulo(
 
         // Segunda etapa: escolher o comprimento e a direção da base
         if (etapaCriacao === 1) {
-            const ponta = obterPontaProxima(event);
-            const posicaoOriginal = ponta || obterPosicao(event);
+            const encaixe = sistemaSnap.detectar(event);
+
+            let posicaoOriginal;
+            let conectado = false;
+
+            if (encaixe) {
+                posicaoOriginal = encaixe.posicao.clone();
+                conectado = true;
+            } else {
+                posicaoOriginal = obterPosicao(event);
+            }
 
             if (!posicaoOriginal) return;
 
             const posicao = posicaoOriginal.clone();
 
-            if (rotacionado) {
-                posicao.x = pontoInicial.x - (posicaoOriginal.x - pontoInicial.x);
-                posicao.z = pontoInicial.z - (posicaoOriginal.z - pontoInicial.z);
+            // A inversão continua funcionando quando não há encaixe.
+            // Quando há encaixe, preservamos a coordenada exata.
+            if (rotacionado && !conectado) {
+                posicao.x = pontoInicial.x -
+                    (posicaoOriginal.x - pontoInicial.x);
+
+                posicao.z = pontoInicial.z -
+                    (posicaoOriginal.z - pontoInicial.z);
             }
 
             indicador.position.copy(posicao);
@@ -363,6 +433,7 @@ export function criarFerramentaTriangulo(
 
                 pontoFinal = base;
                 altura = alturaMinima;
+
                 atualizarPreview();
             }
 
@@ -371,6 +442,8 @@ export function criarFerramentaTriangulo(
 
         // Terceira etapa: escolher a altura
         if (etapaCriacao === 2) {
+            sistemaSnap.limpar();
+
             altura = calcularAltura(event);
             atualizarPreview();
         }
@@ -381,11 +454,12 @@ export function criarFerramentaTriangulo(
 
         // Primeiro clique
         if (etapaCriacao === 0) {
-            const ponta = obterPontaProxima(event);
+            const encaixe = sistemaSnap.detectar(event);
 
-            if (ponta) {
-                pontoInicial = ponta.clone();
+            if (encaixe) {
+                pontoInicial = encaixe.posicao.clone();
                 nivelBase = pontoInicial.y;
+
             } else {
                 const superficie = sistemaSuperficies.detectar(event);
 
@@ -400,22 +474,39 @@ export function criarFerramentaTriangulo(
                 );
             }
 
+            if (!estaDentroDaArea(pontoInicial)) {
+                cancelarPorLimite();
+                return;
+            }
+
             etapaCriacao = 1;
             return;
         }
 
         // Segundo clique
         if (etapaCriacao === 1) {
-            const ponta = obterPontaProxima(event);
-            const posicaoOriginal = ponta || obterPosicao(event);
+            const encaixe = sistemaSnap.detectar(event);
+
+            let posicaoOriginal;
+            let conectado = false;
+
+            if (encaixe) {
+                posicaoOriginal = encaixe.posicao.clone();
+                conectado = true;
+            } else {
+                posicaoOriginal = obterPosicao(event);
+            }
 
             if (!posicaoOriginal) return;
 
             const posicao = posicaoOriginal.clone();
 
-            if (rotacionado) {
-                posicao.x = pontoInicial.x - (posicaoOriginal.x - pontoInicial.x);
-                posicao.z = pontoInicial.z - (posicaoOriginal.z - pontoInicial.z);
+            if (rotacionado && !conectado) {
+                posicao.x = pontoInicial.x -
+                    (posicaoOriginal.x - pontoInicial.x);
+
+                posicao.z = pontoInicial.z -
+                    (posicaoOriginal.z - pontoInicial.z);
             }
 
             const distancia = Math.hypot(
@@ -424,6 +515,16 @@ export function criarFerramentaTriangulo(
             );
 
             if (distancia === 0) return;
+
+            const baseValida = ripaDentroDaArea(
+                pontoInicial,
+                posicao
+            );
+
+            if (!baseValida) {
+                cancelarPorLimite();
+                return;
+            }
 
             pontoFinal = posicao.clone();
             pontoFinal.y = nivelBase;
@@ -439,7 +540,11 @@ export function criarFerramentaTriangulo(
         // Terceiro clique
         if (etapaCriacao === 2) {
             altura = calcularAltura(event);
-            finalizarTriangulo();
+            const finalizado = finalizarTriangulo();
+
+            if (!finalizado) {
+                cancelarPorLimite();
+            }
         }
     }
 
@@ -450,6 +555,26 @@ export function criarFerramentaTriangulo(
             limparCriacao();
         }
     }
+
+    function cancelarPorLimite() {
+        ativar(false);
+
+        if (aoDesativar) {
+            aoDesativar();
+        }
+    }
+
+    function cancelar() {
+        if (!ativa) return false;
+
+        // Descarta os pontos e as prévias do triângulo.
+        limparCriacao();
+
+        ativa = false;
+
+        return true;
+    }
+
     window.addEventListener('keydown', (event) => {
         if (!ativa || event.code !== 'Space' || event.repeat) return;
 
@@ -498,6 +623,7 @@ export function criarFerramentaTriangulo(
     });
 
     return {
-        ativar
+        ativar,
+        cancelar
     };
 }

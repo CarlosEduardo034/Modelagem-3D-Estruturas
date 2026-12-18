@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import { definirDadosObjeto } from '../systems/object-data.js';
+import { criarSistemaLinhasDimensao } from '../systems/dimension-lines.js';
+import { criarSistemaSnap } from '../systems/snap-system.js';
+import { criarMaterialParede } from '../systems/wall-materials.js';
+import { atualizarInformacoesCriacao, ocultarInformacoesCriacao } from '../systems/creation-info.js';
+import { estaDentroDaArea, pontosDentroDaArea } from '../systems/creation-boundaries.js';
 
-export function criarFerramentaParede(scene, camera, renderer, controls, sistemaSuperficies) {
+export function criarFerramentaParede(scene, camera, renderer, controls, sistemaSuperficies, aoDesativar = null) {
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
 
@@ -14,16 +19,18 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
 
     const alturaPadrao = 3;
     const espessuraPadrao = 0.15;
+    const linhasDimensao = criarSistemaLinhasDimensao(scene);
+    const sistemaSnap = criarSistemaSnap(
+        scene,
+        camera,
+        renderer
+    );
 
     const materialPreview = new THREE.MeshStandardMaterial({
         color: 0x2196f3,
         transparent: true,
         opacity: 0.5,
         depthWrite: false
-    });
-
-    const materialFinal = new THREE.MeshStandardMaterial({
-        color: 0xe0e0e0
     });
 
     let ativa = false;
@@ -38,6 +45,11 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
 
     let paredeEmEdicao = null;
     let aoConcluirEdicao = null;
+
+    let etapaEdicao = 0;
+    let alturaReferenciaMouseEdicao = 0;
+    let alturaEdicaoAtual = alturaPadrao;
+    let alturaBaseEdicao = alturaPadrao;
 
     // Indicador de posição do mouse
     const indicador = new THREE.ArrowHelper(
@@ -78,6 +90,20 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
         );
     }
 
+    function obterPosicaoComSnap(event) {
+        const encaixe = sistemaSnap.detectar(event);
+
+        if (encaixe) {
+            return new THREE.Vector3(
+                encaixe.posicao.x,
+                nivelBase,
+                encaixe.posicao.z
+            );
+        }
+
+        return obterPosicao(event);
+    }
+
     function removerPreview() {
         if (!preview) return;
 
@@ -88,25 +114,97 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
 
     function calcularAltura(event) {
         const diferenca = alturaReferenciaMouse - event.clientY;
-
         const altura = alturaPadrao + diferenca * 0.02;
-
         return Math.max(0.5, ajustarGrade(altura));
     }
 
-    function atualizarPreview(inicio, fim, altura = alturaPadrao) {
+    function calcularAlturaEdicao(event) {
+        const diferenca = alturaReferenciaMouseEdicao - event.clientY;
+        const altura = alturaBaseEdicao + diferenca * 0.02;
+        return Math.max(0.5, ajustarGrade(altura));
+    }
+
+    function paredeDentroDaArea(inicio, fim, espessura) {
         const dx = fim.x - inicio.x;
         const dz = fim.z - inicio.z;
 
         const comprimento = Math.sqrt(dx * dx + dz * dz);
 
-        if (comprimento === 0) return;
+        if (comprimento === 0) return false;
 
-        removerPreview();
+        const direcaoX = dx / comprimento;
+        const direcaoZ = dz / comprimento;
+
+        const perpendicularX = -direcaoZ;
+        const perpendicularZ = direcaoX;
+
+        const metadeEspessura = espessura / 2;
+
+        const cantos = [
+            inicio.clone().add(new THREE.Vector3(
+                perpendicularX * metadeEspessura,
+                0,
+                perpendicularZ * metadeEspessura
+            )),
+            inicio.clone().add(new THREE.Vector3(-perpendicularX * metadeEspessura,
+                0, -perpendicularZ * metadeEspessura
+            )),
+            fim.clone().add(new THREE.Vector3(
+                perpendicularX * metadeEspessura,
+                0,
+                perpendicularZ * metadeEspessura
+            )),
+            fim.clone().add(new THREE.Vector3(-perpendicularX * metadeEspessura,
+                0, -perpendicularZ * metadeEspessura
+            ))
+        ];
+
+        return pontosDentroDaArea(cantos);
+    }
+
+    function atualizarPainelParede(inicio, fim, altura) {
+        const dx = fim.x - inicio.x;
+        const dz = fim.z - inicio.z;
+
+        const comprimento = Math.sqrt(dx * dx + dz * dz);
+
+        const angulo = Math.atan2(dz, dx) * (180 / Math.PI);
 
         const espessura = paredeEmEdicao ?
             paredeEmEdicao.userData.espessura :
             espessuraPadrao;
+
+        atualizarInformacoesCriacao(
+            paredeEmEdicao ? 'Editando parede' : 'Criando parede', {
+                comprimento,
+                altura,
+                espessura,
+                angulo: Math.abs(angulo)
+            }
+        );
+    }
+
+    function atualizarPreview(inicio, fim, altura = alturaPadrao) {
+        const dx = fim.x - inicio.x;
+        const dz = fim.z - inicio.z;
+        const comprimento = Math.sqrt(dx * dx + dz * dz);
+
+        if (comprimento === 0) {
+            removerPreview();
+            return;
+        }
+
+        const espessura = paredeEmEdicao ?
+            paredeEmEdicao.userData.espessura :
+            espessuraPadrao;
+
+        if (!paredeDentroDaArea(inicio, fim, espessura)) {
+            removerPreview();
+            linhasDimensao.limpar();
+            return;
+        }
+
+        removerPreview();
 
         const geometria = new THREE.BoxGeometry(
             comprimento,
@@ -137,13 +235,16 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
             paredeEmEdicao.userData.espessura :
             espessuraPadrao;
 
+        if (!paredeDentroDaArea(inicio, fim, espessura)) {
+            return false;
+        }
+
         const geometria = new THREE.BoxGeometry(
             comprimento,
             altura,
             espessura
         );
 
-        // Se estiver editando, atualiza a parede existente
         if (paredeEmEdicao) {
             paredeEmEdicao.geometry.dispose();
             paredeEmEdicao.geometry = geometria;
@@ -155,6 +256,8 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
             );
 
             paredeEmEdicao.rotation.y = -Math.atan2(dz, dx);
+
+            const dadosAnteriores = paredeEmEdicao.userData.propriedades || {};
 
             definirDadosObjeto(paredeEmEdicao, {
                 id: paredeEmEdicao.userData.id,
@@ -169,25 +272,23 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
                 },
 
                 propriedades: {
-                    material: 'concreto'
+                    ...dadosAnteriores
                 }
             });
 
-            // Mantém compatibilidade com as ferramentas atuais
             paredeEmEdicao.userData.comprimento = comprimento;
             paredeEmEdicao.userData.altura = altura;
             paredeEmEdicao.userData.espessura = espessura;
             paredeEmEdicao.userData.nivelBase = nivelBase;
 
             paredeEmEdicao.visible = true;
-
             return true;
         }
 
         // Criação de uma nova parede
         const parede = new THREE.Mesh(
             geometria,
-            materialFinal.clone()
+            criarMaterialParede('pintura', '#e0e0e0')
         );
 
         parede.position.set(
@@ -213,7 +314,8 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
             },
 
             propriedades: {
-                material: 'concreto'
+                material: 'pintura',
+                cor: '#e0e0e0'
             }
         });
 
@@ -233,10 +335,18 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
         pontoFinal = null;
 
         removerPreview();
+        linhasDimensao.limpar();
+
+        etapaEdicao = 0;
+        alturaBaseEdicao = alturaPadrao;
+        alturaEdicaoAtual = alturaPadrao;
+
         nivelBase = 0;
         plano.constant = 0;
         indicador.visible = false;
         ativa = false;
+
+        ocultarInformacoesCriacao();
 
         if (aoConcluirEdicao) {
             const callback = aoConcluirEdicao;
@@ -249,28 +359,80 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
     function aoMoverMouse(event) {
         if (!ativa) return;
 
-        // Edição mantém o funcionamento anterior
+        // Edição da parede
         if (paredeEmEdicao) {
-            const posicao = obterPosicao(event);
 
-            if (!posicao) return;
+            // Primeira etapa: ajustar comprimento e direção
+            if (etapaEdicao === 0) {
+                const posicao = obterPosicaoComSnap(event);
 
-            indicador.position.set(posicao.x, nivelBase + 0.83, posicao.z);
-            indicador.visible = true;
+                if (!posicao) return;
 
-            if (pontoInicial) {
+                indicador.position.set(
+                    posicao.x,
+                    nivelBase + 0.83,
+                    posicao.z
+                );
+
+                indicador.visible = true;
+
                 atualizarPreview(
                     pontoInicial,
                     posicao,
-                    paredeEmEdicao.userData.altura
+                    alturaEdicaoAtual
                 );
+
+                linhasDimensao.atualizarParede(
+                    pontoInicial,
+                    posicao,
+                    alturaEdicaoAtual
+                );
+
+                atualizarPainelParede(
+                    pontoInicial,
+                    posicao,
+                    alturaEdicaoAtual
+                );
+
+                return;
             }
 
-            return;
+            // Segunda etapa: ajustar altura
+            if (etapaEdicao === 1) {
+                alturaEdicaoAtual = calcularAlturaEdicao(event);
+
+                atualizarPreview(
+                    pontoInicial,
+                    pontoFinal,
+                    alturaEdicaoAtual
+                );
+
+                linhasDimensao.atualizarParede(
+                    pontoInicial,
+                    pontoFinal,
+                    alturaEdicaoAtual
+                );
+
+                atualizarPainelParede(
+                    pontoInicial,
+                    pontoFinal,
+                    alturaEdicaoAtual
+                );
+                return;
+            }
         }
 
-        // Primeira etapa: identificar a superfície
+        // Primeira etapa: identificar superfície ou ponto de encaixe
         if (etapaCriacao === 0) {
+            const encaixe = sistemaSnap.detectar(event);
+
+            if (encaixe) {
+                indicador.position.copy(encaixe.posicao);
+                indicador.position.y += 0.83;
+                indicador.visible = true;
+                return;
+            }
+
             const superficie = sistemaSuperficies.detectar(event);
 
             if (!superficie) {
@@ -290,7 +452,7 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
 
         // Segunda etapa: definir comprimento e direção
         if (etapaCriacao === 1) {
-            const posicao = obterPosicao(event);
+            const posicao = obterPosicaoComSnap(event);
 
             if (!posicao) return;
 
@@ -298,7 +460,15 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
             indicador.visible = true;
 
             atualizarPreview(pontoInicial, posicao, alturaPadrao);
-
+            linhasDimensao.atualizarParede(
+                pontoInicial,
+                posicao
+            );
+            atualizarPainelParede(
+                pontoInicial,
+                posicao,
+                alturaPadrao
+            );
             return;
         }
 
@@ -311,6 +481,17 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
                 pontoFinal,
                 alturaAtual
             );
+
+            linhasDimensao.atualizarParede(
+                pontoInicial,
+                pontoFinal,
+                alturaAtual
+            );
+            atualizarPainelParede(
+                pontoInicial,
+                pontoFinal,
+                alturaAtual
+            );
         }
     }
 
@@ -318,39 +499,116 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
     function aoClicar(event) {
         if (!ativa || event.button !== 0) return;
 
-        const posicao = obterPosicao(event);
+        const posicao = obterPosicaoComSnap(event);
 
         // Edição mantém o funcionamento anterior
+        // Edição da parede
         if (paredeEmEdicao) {
-            if (!posicao) return;
 
-            const finalizada = finalizarParede(
-                pontoInicial,
-                posicao,
-                paredeEmEdicao.userData.altura
-            );
+            // Primeiro clique: confirmar comprimento e direção
+            if (etapaEdicao === 0) {
+                if (!posicao) return;
 
-            if (finalizada) {
-                limparEdicao();
+                if (!estaDentroDaArea(posicao)) {
+                    ativar(false);
+
+                    if (aoDesativar) {
+                        aoDesativar();
+                    }
+
+                    return;
+                }
+
+                const dx = posicao.x - pontoInicial.x;
+                const dz = posicao.z - pontoInicial.z;
+
+                if (Math.sqrt(dx * dx + dz * dz) === 0) return;
+
+                if (!paredeDentroDaArea(
+                        pontoInicial,
+                        posicao,
+                        paredeEmEdicao.userData.espessura
+                    )) {
+                    return;
+                }
+
+                pontoFinal = posicao.clone();
+
+                alturaBaseEdicao = paredeEmEdicao.userData.altura;
+                alturaEdicaoAtual = alturaBaseEdicao;
+
+                alturaReferenciaMouseEdicao = event.clientY;
+
+                etapaEdicao = 1;
+
+                atualizarPreview(
+                    pontoInicial,
+                    pontoFinal,
+                    alturaEdicaoAtual
+                );
+
+                linhasDimensao.atualizarParede(
+                    pontoInicial,
+                    pontoFinal,
+                    alturaEdicaoAtual
+                );
+
+                return;
             }
 
-            return;
+            // Segundo clique: confirmar altura
+            if (etapaEdicao === 1) {
+                alturaEdicaoAtual = calcularAlturaEdicao(event);
+
+                const finalizada = finalizarParede(
+                    pontoInicial,
+                    pontoFinal,
+                    alturaEdicaoAtual
+                );
+
+                if (finalizada) {
+                    limparEdicao();
+                }
+
+                return;
+            }
         }
 
-        // Primeiro clique: identificar superfície e definir ponto inicial
+        // Primeiro clique: identificar superfície ou encaixe
         if (etapaCriacao === 0) {
-            const superficie = sistemaSuperficies.detectar(event);
+            const encaixe = sistemaSnap.detectar(event);
 
-            if (!superficie) return;
+            if (encaixe) {
+                nivelBase = encaixe.posicao.y;
 
-            nivelBase = superficie.nivelBase;
+                pontoInicial = encaixe.posicao.clone();
+
+            } else {
+                const superficie = sistemaSuperficies.detectar(event);
+
+                if (!superficie) return;
+
+                nivelBase = superficie.nivelBase;
+
+                pontoInicial = new THREE.Vector3(
+                    ajustarGrade(superficie.ponto.x),
+                    nivelBase,
+                    ajustarGrade(superficie.ponto.z)
+                );
+            }
+
+            // Verifica se o primeiro ponto está dentro da área
+            if (!estaDentroDaArea(pontoInicial)) {
+                ativar(false);
+
+                if (aoDesativar) {
+                    aoDesativar();
+                }
+
+                return;
+            }
+
             plano.constant = -nivelBase;
-
-            pontoInicial = new THREE.Vector3(
-                ajustarGrade(superficie.ponto.x),
-                nivelBase,
-                ajustarGrade(superficie.ponto.z)
-            );
 
             etapaCriacao = 1;
             return;
@@ -365,9 +623,24 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
 
             if (Math.sqrt(dx * dx + dz * dz) === 0) return;
 
+            if (!paredeDentroDaArea(
+                    pontoInicial,
+                    posicao,
+                    espessuraPadrao
+                )) {
+                return;
+            }
+
             pontoFinal = posicao;
+
             alturaReferenciaMouse = event.clientY;
             alturaAtual = alturaPadrao;
+
+            linhasDimensao.atualizarParede(
+                pontoInicial,
+                pontoFinal,
+                alturaAtual
+            );
 
             etapaCriacao = 2;
 
@@ -400,6 +673,8 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
             plano.constant = 0;
 
             removerPreview();
+            linhasDimensao.limpar();
+            ocultarInformacoesCriacao();
         }
     }
 
@@ -408,15 +683,61 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
         ativa = valor;
 
         if (!valor) {
+            if (paredeEmEdicao) {
+                paredeEmEdicao.visible = true;
+                paredeEmEdicao = null;
+                aoConcluirEdicao = null;
+            }
+
             pontoInicial = null;
             pontoFinal = null;
+
             etapaCriacao = 0;
+            etapaEdicao = 0;
+
             nivelBase = 0;
             plano.constant = 0;
 
             removerPreview();
+            linhasDimensao.limpar();
+            sistemaSnap.limpar();
+
+            ocultarInformacoesCriacao();
+
             indicador.visible = false;
         }
+    }
+
+    function cancelar() {
+        const haviaOperacao = ativa ||
+            paredeEmEdicao !== null ||
+            etapaCriacao !== 0;
+
+        if (!haviaOperacao) return false;
+
+        // Se estiver editando, restaura a parede original.
+        if (paredeEmEdicao) {
+            paredeEmEdicao.visible = true;
+            paredeEmEdicao = null;
+            aoConcluirEdicao = null;
+        }
+
+        // Limpa a criação ou edição atual.
+        pontoInicial = null;
+        pontoFinal = null;
+        etapaCriacao = 0;
+
+        nivelBase = 0;
+        plano.constant = 0;
+
+        removerPreview();
+        linhasDimensao.limpar();
+        sistemaSnap.limpar();
+        ocultarInformacoesCriacao();
+
+        indicador.visible = false;
+        ativa = false;
+        return true;
     }
 
     // Iniciar edição de uma parede existente
@@ -428,20 +749,19 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
         nivelBase = parede.userData.nivelBase || 0;
         plano.constant = -nivelBase;
 
-        const comprimento = parede.userData.comprimento;
-        const direcao = -parede.rotation.y;
+        // Inicializa as etapas da edição
+        etapaEdicao = 0;
+        pontoFinal = null;
+        alturaBaseEdicao = parede.userData.altura;
+        alturaEdicaoAtual = alturaBaseEdicao;
 
-        const vetorDirecao = new THREE.Vector3(
-            Math.cos(direcao),
-            0,
-            Math.sin(direcao)
+        const metadeComprimento = parede.userData.comprimento / 2;
+
+        pontoInicial = new THREE.Vector3(
+            parede.position.x - Math.cos(-parede.rotation.y) * metadeComprimento,
+            nivelBase,
+            parede.position.z - Math.sin(-parede.rotation.y) * metadeComprimento
         );
-
-        pontoInicial = parede.position.clone().add(
-            vetorDirecao.multiplyScalar(-comprimento / 2)
-        );
-
-        pontoInicial.y = nivelBase;
 
         paredeEmEdicao = parede;
         parede.visible = false;
@@ -481,6 +801,7 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
 
     return {
         ativar,
-        iniciarEdicao
+        iniciarEdicao,
+        cancelar
     };
 }

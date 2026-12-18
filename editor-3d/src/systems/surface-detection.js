@@ -4,7 +4,11 @@ export function criarSistemaSuperficies(scene, camera, renderer) {
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
 
-    function detectar(event) {
+    function detectar(
+        event,
+        tiposPermitidos = ['parede', 'laje', 'viga', 'telhado'],
+        permitirChao = true
+    ) {
         const rect = renderer.domElement.getBoundingClientRect();
 
         mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
@@ -12,16 +16,12 @@ export function criarSistemaSuperficies(scene, camera, renderer) {
 
         raycaster.setFromCamera(mouse, camera);
 
-        // Identifica os objetos que podem servir como apoio
         const objetos = [];
 
         scene.traverse((objeto) => {
             if (
                 objeto.isMesh &&
-                (
-                    objeto.userData.tipo === 'parede' ||
-                    objeto.userData.tipo === 'laje'
-                )
+                tiposPermitidos.includes(objeto.userData.tipo)
             ) {
                 objetos.push(objeto);
             }
@@ -29,8 +29,9 @@ export function criarSistemaSuperficies(scene, camera, renderer) {
 
         const intersecoes = raycaster.intersectObjects(objetos, false);
 
-        // Sem objeto atingido: utiliza o chão como referência
         if (intersecoes.length === 0) {
+            if (!permitirChao) return null;
+
             const planoChao = new THREE.Plane(
                 new THREE.Vector3(0, 1, 0),
                 0
@@ -48,13 +49,13 @@ export function criarSistemaSuperficies(scene, camera, renderer) {
             return {
                 objeto: null,
                 ponto: pontoChao.clone(),
-                nivelBase: 0
+                nivelBase: 0,
+                normal: new THREE.Vector3(0, 1, 0)
             };
         }
 
         const intersecao = intersecoes[0];
 
-        // Calcula a normal da face em coordenadas globais
         const normalMatrix = new THREE.Matrix3()
             .getNormalMatrix(intersecao.object.matrixWorld);
 
@@ -63,15 +64,21 @@ export function criarSistemaSuperficies(scene, camera, renderer) {
             .applyMatrix3(normalMatrix)
             .normalize();
 
-        // Aceita somente superfícies horizontais voltadas para cima
-        if (normal.y < 0.9) {
+        // Orienta a normal em direção à câmera.
+        if (normal.dot(raycaster.ray.direction) > 0) {
+            normal.negate();
+        }
+
+        // Aceita somente superfícies voltadas para cima.
+        if (normal.y <= 0) {
             return null;
         }
 
         return {
             objeto: intersecao.object,
             ponto: intersecao.point.clone(),
-            nivelBase: intersecao.point.y
+            nivelBase: intersecao.point.y,
+            normal: normal
         };
     }
 

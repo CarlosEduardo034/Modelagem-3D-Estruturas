@@ -102,3 +102,194 @@ canvas {
 .selection-menu button:hover {
     background: #eeeeee;
 }
+
+.dimension-tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    min-width: 150px;
+    padding: 10px 12px;
+    background: rgba(20, 25, 35, 0.95);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    font-family: Arial, sans-serif;
+    font-size: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.dimension-tooltip strong {
+    display: block;
+    margin-bottom: 7px;
+    font-size: 13px;
+    color: #80cfff;
+}
+
+.dimension-tooltip div {
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    margin-top: 4px;
+}
+
+.dimension-tooltip span:first-child {
+    color: #b8c0cc;
+}
+
+.dimension-tooltip span:last-child {
+    font-weight: bold;
+}
+
+
+/* Painel lateral de propriedades */
+
+.properties-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: 20%;
+    min-width: 260px;
+    max-width: 380px;
+    height: 100vh;
+    z-index: 1500;
+    display: none;
+    flex-direction: column;
+    background: #ffffff;
+    border-left: 1px solid #dddddd;
+    box-shadow: -3px 0 12px rgba(0, 0, 0, 0.12);
+    font-family: Arial, sans-serif;
+}
+
+.properties-panel.active {
+    display: flex;
+}
+
+.properties-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 16px;
+    border-bottom: 1px solid #e5e5e5;
+}
+
+.properties-header h2 {
+    font-size: 17px;
+    color: #333333;
+}
+
+#close-properties {
+    border: none;
+    background: transparent;
+    color: #666666;
+    font-size: 25px;
+    cursor: pointer;
+    padding: 0 5px;
+}
+
+#close-properties:hover {
+    color: #111111;
+}
+
+.properties-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+}
+
+.properties-section {
+    margin-bottom: 24px;
+}
+
+.properties-section h3 {
+    margin-bottom: 14px;
+    font-size: 14px;
+    color: #444444;
+}
+
+.properties-section p {
+    font-size: 12px;
+    line-height: 1.5;
+    color: #888888;
+}
+
+
+/* Controles de materiais das paredes */
+
+.material-control {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 18px;
+}
+
+.material-control label {
+    font-size: 12px;
+    color: #444444;
+    font-weight: 600;
+}
+
+.material-control select {
+    width: 100%;
+    padding: 9px;
+    border: 1px solid #cccccc;
+    border-radius: 5px;
+    background: #ffffff;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.material-control input[type="color"] {
+    width: 100%;
+    height: 38px;
+    padding: 3px;
+    border: 1px solid #cccccc;
+    border-radius: 5px;
+    background: #ffffff;
+    cursor: pointer;
+}
+
+
+/* Painel de informações da criação */
+
+.creation-panel {
+    position: fixed;
+    left: 20px;
+    bottom: 20px;
+    width: 300px;
+    height: 30vh;
+    min-height: 130px;
+    z-index: 1000;
+    display: none;
+    flex-direction: column;
+    background: #ffffff;
+    border-radius: 12px;
+    box-shadow: 0 3px 14px rgba(0, 0, 0, 0.15);
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+}
+
+.creation-panel.active {
+    display: flex;
+}
+
+.creation-header {
+    padding: 14px 16px;
+    border-bottom: 1px solid #e5e5e5;
+}
+
+.creation-header h2 {
+    font-size: 15px;
+    color: #333333;
+}
+
+.creation-content {
+    flex: 1;
+    padding: 14px 16px;
+    overflow-y: auto;
+}
+
+.creation-content p {
+    font-size: 12px;
+    line-height: 1.5;
+    color: #888888;
+}
