@@ -378,6 +378,7 @@ export function criarFerramentaSelecao(scene, camera, renderer, app, aoEditar) {
         <button type="button">Editar</button>
         <button type="button">Apagar</button>
     `;
+    const botaoEditar = menu.querySelector('button:first-child');
 
     menu.style.display = 'none';
     app.appendChild(menu);
@@ -399,23 +400,58 @@ export function criarFerramentaSelecao(scene, camera, renderer, app, aoEditar) {
             }
         }
 
-
         if (acao === 'Apagar' && objetoSelecionado) {
             const objeto = objetoSelecionado;
-            scene.remove(objeto);
-            objeto.geometry.dispose();
 
-            if (Array.isArray(objeto.material)) {
-                objeto.material.forEach(material => material.dispose());
-            } else {
-                objeto.material.dispose();
+            // Libera a estrutura solar para receber outra placa.
+            if (
+                objeto.userData.tipo === 'placaSolar' &&
+                objeto.userData.estruturaOrigem
+            ) {
+                const estrutura = scene.getObjectByProperty(
+                    'uuid',
+                    objeto.userData.estruturaOrigem
+                );
+
+                if (estrutura) {
+                    estrutura.userData.temPlacaSolar = false;
+                }
             }
+
+            // Remove e libera os recursos de todos os componentes.
+            const geometrias = new Set();
+            const materiais = new Set();
+
+            objeto.traverse(filho => {
+                if (!filho.isMesh) return;
+
+                if (filho.geometry) {
+                    geometrias.add(filho.geometry);
+                }
+
+                if (filho.material) {
+                    const listaMateriais = Array.isArray(filho.material) ?
+                        filho.material : [filho.material];
+
+                    listaMateriais.forEach(material => {
+                        materiais.add(material);
+                    });
+                }
+            });
+
+            scene.remove(objeto);
+
+            geometrias.forEach(geometria => geometria.dispose());
+            materiais.forEach(material => material.dispose());
 
             corOriginal.delete(objeto);
 
             objetoSelecionado = null;
             objetoHover = null;
+
             ocultarMenu();
+            ocultarPainel();
+            tooltip.style.display = 'none';
         }
     });
 
@@ -431,35 +467,108 @@ export function criarFerramentaSelecao(scene, camera, renderer, app, aoEditar) {
     function encontrarObjeto(event) {
         atualizarMouse(event);
 
-        const objetos = scene.children.filter(
-            objeto =>
-            objeto.userData.tipo === 'parede' ||
-            objeto.userData.tipo === 'laje' ||
-            objeto.userData.tipo === 'viga' ||
-            objeto.userData.tipo === 'telhado'
-        );
+        const tiposSelecionaveis = [
+            'parede',
+            'laje',
+            'viga',
+            'telhado',
+            'estruturaSolar',
+            'placaSolar'
+        ];
 
-        const intersecoes = raycaster.intersectObjects(objetos, false);
+        const objetos = [];
 
-        return intersecoes.length > 0 ?
-            intersecoes[0].object :
-            null;
+        // Localiza os objetos principais da cena.
+        scene.traverse(objeto => {
+            if (tiposSelecionaveis.includes(objeto.userData.tipo)) {
+                objetos.push(objeto);
+            }
+        });
+
+        // Detecta também os componentes internos dos grupos.
+        const intersecoes = raycaster.intersectObjects(objetos, true);
+
+        if (intersecoes.length === 0) {
+            return null;
+        }
+
+        // Retorna o objeto principal, não o componente interno atingido.
+        let objeto = intersecoes[0].object;
+
+        while (objeto && !tiposSelecionaveis.includes(objeto.userData.tipo)) {
+            objeto = objeto.parent;
+        }
+
+        return objeto || null;
     }
 
     function destacarObjeto(objeto) {
-        if (!objeto || !objeto.material || !objeto.material.color) return;
+        if (!objeto) return;
 
-        if (!corOriginal.has(objeto)) {
-            corOriginal.set(objeto, objeto.material.color.getHex());
+        // Objetos simples, como paredes, lajes e vigas.
+        if (objeto.isMesh) {
+            if (!objeto.material || !objeto.material.color) return;
+
+            if (!corOriginal.has(objeto)) {
+                corOriginal.set(objeto, objeto.material.color.getHex());
+            }
+
+            objeto.material.color.set(0x80cfff);
+            return;
         }
 
-        objeto.material.color.set(0x80cfff);
+        // Grupos, como estruturas e placas solares.
+        if (!corOriginal.has(objeto)) {
+            const materiaisOriginais = [];
+
+            objeto.traverse(filho => {
+                if (!filho.isMesh || !filho.material) return;
+
+                const materiais = Array.isArray(filho.material) ?
+                    filho.material : [filho.material];
+
+                materiais.forEach(material => {
+                    if (!material.color) return;
+
+                    materiaisOriginais.push({
+                        material: material,
+                        cor: material.color.getHex()
+                    });
+                });
+            });
+
+            corOriginal.set(objeto, materiaisOriginais);
+        }
+
+        objeto.traverse(filho => {
+            if (!filho.isMesh || !filho.material) return;
+
+            const materiais = Array.isArray(filho.material) ?
+                filho.material : [filho.material];
+
+            materiais.forEach(material => {
+                if (material.color) {
+                    material.color.set(0x80cfff);
+                }
+            });
+        });
     }
 
     function restaurarCor(objeto) {
         if (!objeto || !corOriginal.has(objeto)) return;
 
-        objeto.material.color.set(corOriginal.get(objeto));
+        const coresOriginais = corOriginal.get(objeto);
+
+        // Objetos simples.
+        if (typeof coresOriginais === 'number') {
+            objeto.material.color.set(coresOriginais);
+        } else {
+            // Grupos.
+            coresOriginais.forEach(item => {
+                item.material.color.set(item.cor);
+            });
+        }
+
         corOriginal.delete(objeto);
     }
 
@@ -598,6 +707,13 @@ function atualizarPosicaoTooltip(event) {
 }
 
     function mostrarMenu(event) {
+        const tipo = objetoSelecionado?.userData.tipo;
+
+        botaoEditar.disabled = [
+            'estruturaSolar',
+            'placaSolar'
+        ].includes(tipo);
+
         menu.style.left = `${event.clientX}px`;
         menu.style.top = `${event.clientY}px`;
         menu.style.display = 'flex';
