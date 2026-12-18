@@ -2,6 +2,7 @@ import { scene } from './core/scene.js';
 import { camera } from './core/camera.js';
 import { renderer } from './core/renderer.js';
 import { adicionarIluminacao } from './core/lights.js';
+import { criarSistemaSolar } from './systems/solar-system.js';
 import { adicionarControles } from './controls/orbit.js';
 import { criarChao } from './objects/ground.js';
 import { criarFerramentaParede } from './tools/wall-tool.js';
@@ -45,7 +46,163 @@ if (!app ||
 app.prepend(renderer.domElement);
 
 // Configuração da cena
-adicionarIluminacao(scene);
+const iluminacao = adicionarIluminacao(scene);
+
+const sistemaSolar = criarSistemaSolar(
+    iluminacao.directionalLight
+);
+
+
+
+// Elementos do painel solar
+const campoLatitude = document.querySelector('#solar-latitude');
+const campoLongitude = document.querySelector('#solar-longitude');
+const campoFuso = document.querySelector('#solar-utc-offset');
+const campoDataHora = document.querySelector('#solar-datetime');
+
+const botaoAplicarSol = document.querySelector('#solar-apply');
+const botaoVoltarHora = document.querySelector('#solar-backward');
+const botaoAvancarHora = document.querySelector('#solar-forward');
+
+const textoAzimute = document.querySelector('#solar-azimuth');
+const textoElevacao = document.querySelector('#solar-elevation');
+const textoCondicao = document.querySelector('#solar-condition');
+
+const controleSombras = document.querySelector('#solar-shadows');
+
+// Verifica se todos os elementos do painel existem.
+if (!campoLatitude ||
+    !campoLongitude ||
+    !campoFuso ||
+    !campoDataHora ||
+    !botaoAplicarSol ||
+    !botaoVoltarHora ||
+    !botaoAvancarHora ||
+    !textoAzimute ||
+    !textoElevacao ||
+    !textoCondicao ||
+    !controleSombras
+) {
+    throw new Error('Elementos do painel solar não encontrados.');
+}
+
+// Preenche a data e o horário atuais.
+function preencherDataHorario() {
+    const agora = new Date();
+
+    const ano = agora.getFullYear();
+    const mes = String(agora.getMonth() + 1).padStart(2, '0');
+    const dia = String(agora.getDate()).padStart(2, '0');
+
+    const horas = String(agora.getHours()).padStart(2, '0');
+    const minutos = String(agora.getMinutes()).padStart(2, '0');
+
+    campoDataHora.value =
+        `${ano}-${mes}-${dia}T${horas}:${minutos}`;
+}
+
+preencherDataHorario();
+
+// Aplica a configuração solar.
+function atualizarPosicaoSolar() {
+    const latitude = Number(campoLatitude.value);
+    const longitude = Number(campoLongitude.value);
+    const fuso = Number(campoFuso.value);
+
+    if (
+        campoLatitude.value.trim() === '' ||
+        campoLongitude.value.trim() === '' ||
+        campoFuso.value.trim() === '' ||
+        !Number.isFinite(latitude) ||
+        !Number.isFinite(longitude) ||
+        !Number.isFinite(fuso) ||
+        latitude < -90 ||
+        latitude > 90 ||
+        longitude < -180 ||
+        longitude > 180 ||
+        fuso < -12 ||
+        fuso > 14 ||
+        !campoDataHora.value
+    ) {
+        textoCondicao.textContent = 'Verifique os dados informados';
+        return;
+    }
+
+    const [data, horario] = campoDataHora.value.split('T');
+
+    const [ano, mes, dia] = data.split('-').map(Number);
+    const [horas, minutos] = horario.split(':').map(Number);
+
+    // Converte o horário local informado para UTC.
+    const dataUTC = new Date(Date.UTC(
+        ano,
+        mes - 1,
+        dia,
+        horas - fuso,
+        minutos
+    ));
+
+    const posicao = sistemaSolar.atualizar(
+        dataUTC,
+        latitude,
+        longitude
+    );
+
+    textoAzimute.textContent =
+        `${posicao.azimute.toFixed(2)}°`;
+
+    textoElevacao.textContent =
+        `${posicao.elevacao.toFixed(2)}°`;
+
+    textoCondicao.textContent =
+        posicao.acimaDoHorizonte ?
+        'Sol acima do horizonte' :
+        'Sol abaixo do horizonte';
+}
+
+// Botão para aplicar a configuração.
+botaoAplicarSol.addEventListener('click', atualizarPosicaoSolar);
+
+// Voltar uma hora.
+botaoVoltarHora.addEventListener('click', () => {
+    if (!campoDataHora.value) return;
+
+    const data = new Date(campoDataHora.value);
+    data.setHours(data.getHours() - 1);
+
+    atualizarCampoDataHora(data);
+    atualizarPosicaoSolar();
+});
+
+// Avançar uma hora.
+botaoAvancarHora.addEventListener('click', () => {
+    if (!campoDataHora.value) return;
+
+    const data = new Date(campoDataHora.value);
+    data.setHours(data.getHours() + 1);
+
+    atualizarCampoDataHora(data);
+    atualizarPosicaoSolar();
+});
+
+// Atualiza o campo de data e horário.
+function atualizarCampoDataHora(data) {
+    const ano = data.getFullYear();
+    const mes = String(data.getMonth() + 1).padStart(2, '0');
+    const dia = String(data.getDate()).padStart(2, '0');
+
+    const horas = String(data.getHours()).padStart(2, '0');
+    const minutos = String(data.getMinutes()).padStart(2, '0');
+
+    campoDataHora.value =
+        `${ano}-${mes}-${dia}T${horas}:${minutos}`;
+}
+
+// Controle de sombras.
+controleSombras.addEventListener('change', () => {
+    renderer.shadowMap.enabled = controleSombras.checked;
+});
+
 criarChao(scene);
 
 // Controles da câmera

@@ -24,6 +24,15 @@ export function definirDadosObjeto(objeto, dados = {}) {
             ...dados.propriedades
         }
     };
+
+    // Configura sombras em todos os meshes do objeto,
+    // inclusive nos elementos internos de grupos.
+    objeto.traverse((filho) => {
+        if (filho.isMesh) {
+            filho.castShadow = true;
+            filho.receiveShadow = true;
+        }
+    });
 }
 
 export function obterDadosObjeto(objeto) {

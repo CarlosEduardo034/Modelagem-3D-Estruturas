@@ -293,3 +293,154 @@ canvas {
     line-height: 1.5;
     color: #888888;
 }
+
+
+/* Painel de controle solar */
+
+.solar-panel {
+    position: fixed;
+    top: 90px;
+    left: 20px;
+    width: 280px;
+    max-height: calc(100vh - 110px);
+    z-index: 1200;
+    display: flex;
+    flex-direction: column;
+    background: #ffffff;
+    border: 1px solid #dddddd;
+    border-radius: 12px;
+    box-shadow: 0 3px 14px rgba(0, 0, 0, 0.15);
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+}
+
+.solar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px;
+    border-bottom: 1px solid #e5e5e5;
+}
+
+.solar-header h2 {
+    font-size: 16px;
+    color: #333333;
+}
+
+.solar-icon {
+    font-size: 23px;
+    color: #e6a700;
+}
+
+.solar-content {
+    padding: 16px;
+    overflow-y: auto;
+}
+
+.solar-section {
+    margin-bottom: 22px;
+}
+
+.solar-section h3 {
+    margin-bottom: 12px;
+    font-size: 13px;
+    color: #444444;
+}
+
+.solar-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+
+.solar-field label {
+    font-size: 12px;
+    color: #666666;
+}
+
+.solar-field input {
+    width: 100%;
+    padding: 9px;
+    border: 1px solid #cccccc;
+    border-radius: 6px;
+    font-size: 13px;
+    outline: none;
+}
+
+.solar-field input:focus {
+    border-color: #1976d2;
+}
+
+.solar-apply {
+    width: 100%;
+    padding: 10px;
+    border: none;
+    border-radius: 6px;
+    background: #1976d2;
+    color: #ffffff;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.solar-apply:hover {
+    background: #125ca8;
+}
+
+.solar-time-controls {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.solar-time-controls button {
+    flex: 1;
+    padding: 9px 5px;
+    border: 1px solid #dddddd;
+    border-radius: 6px;
+    background: #f5f5f5;
+    color: #333333;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.solar-time-controls button:hover {
+    background: #e8e8e8;
+}
+
+.solar-information {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.solar-information div {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+}
+
+.solar-information span {
+    color: #777777;
+}
+
+.solar-information strong {
+    color: #333333;
+    text-align: right;
+}
+
+.solar-toggle {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 13px;
+    color: #444444;
+    cursor: pointer;
+}
+
+.solar-toggle input {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+}
