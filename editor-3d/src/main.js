@@ -15,6 +15,8 @@ import { criarFerramentaTriangulo } from './tools/triangle-tool.js';
 import { criarFerramentaTelhado } from './tools/roof-tool.js';
 import { criarFerramentaEstruturaSolar } from './tools/solar-structure-tool.js';
 import { criarFerramentaPlacaSolar } from './tools/solar-panel-tool.js';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import './style.css';
 
 // Elementos HTML
@@ -69,7 +71,52 @@ const textoAzimute = document.querySelector('#solar-azimuth');
 const textoElevacao = document.querySelector('#solar-elevation');
 const textoCondicao = document.querySelector('#solar-condition');
 
-const controleSombras = document.querySelector('#solar-shadows');
+// Elemento do mapa de satélite.
+const elementoMapaSolar = document.querySelector('#solar-map');
+
+if (!elementoMapaSolar) {
+    throw new Error('Elemento do mapa solar não encontrado.');
+}
+
+// Instância do mapa.
+let mapaSolar = null;
+
+// Marcador da localização.
+let marcadorSolar = null;
+
+
+// Inicializa o mapa de satélite.
+function inicializarMapaSolar(latitude, longitude) {
+    // Cria o mapa somente na primeira execução.
+    if (!mapaSolar) {
+        mapaSolar = L.map(elementoMapaSolar, {
+            center: [latitude, longitude],
+            zoom: 18,
+            zoomControl: true
+        });
+
+        // Imagens de satélite da Esri.
+        L.tileLayer(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: 'Tiles © Esri',
+                maxZoom: 19
+            }
+        ).addTo(mapaSolar);
+
+        // Marcador da localização.
+        marcadorSolar = L.marker([latitude, longitude])
+            .addTo(mapaSolar);
+    } else {
+        // Atualiza a posição quando o usuário altera a localização.
+        mapaSolar.setView([latitude, longitude], 18);
+        marcadorSolar.setLatLng([latitude, longitude]);
+    }
+
+    // Corrige o dimensionamento após a exibição do mapa.
+    setTimeout(() => {
+        mapaSolar.invalidateSize();
+    }, 100);
+}
 
 // Verifica se todos os elementos do painel existem.
 if (!campoLatitude ||
@@ -81,8 +128,7 @@ if (!campoLatitude ||
     !botaoAvancarHora ||
     !textoAzimute ||
     !textoElevacao ||
-    !textoCondicao ||
-    !controleSombras
+    !textoCondicao
 ) {
     throw new Error('Elementos do painel solar não encontrados.');
 }
@@ -128,6 +174,9 @@ function atualizarPosicaoSolar() {
         textoCondicao.textContent = 'Verifique os dados informados';
         return;
     }
+
+    // Atualiza o mapa com a localização informada.
+    inicializarMapaSolar(latitude, longitude);
 
     const [data, horario] = campoDataHora.value.split('T');
 
@@ -198,11 +247,6 @@ function atualizarCampoDataHora(data) {
     campoDataHora.value =
         `${ano}-${mes}-${dia}T${horas}:${minutos}`;
 }
-
-// Controle de sombras.
-controleSombras.addEventListener('change', () => {
-    renderer.shadowMap.enabled = controleSombras.checked;
-});
 
 criarChao(scene);
 

@@ -87,91 +87,81 @@
     </aside>
 
     <!-- Painel de controle solar -->
-    <aside id="solar-panel" class="solar-panel">
+    <div>
+        <aside id="solar-panel" class="solar-panel">
 
-        <div class="solar-header">
-            <h2>Controle Solar</h2>
-            <span class="solar-icon">☀</span>
-        </div>
-
-        <div class="solar-content">
-
-            <div class="solar-section">
-                <h3>Localização</h3>
-
-                <div class="solar-field">
-                    <label for="solar-latitude">Latitude</label>
-                    <input type="number" id="solar-latitude" placeholder="Ex.: -17.73" min="-90" max="90" step="any">
-                </div>
-
-                <div class="solar-field">
-                    <label for="solar-longitude">Longitude</label>
-                    <input type="number" id="solar-longitude" placeholder="Ex.: -49.10" min="-180" max="180" step="any">
-                </div>
-                <div class="solar-field">
-                    <label for="solar-utc-offset">Fuso horário (UTC)</label>
-                    <input type="number" id="solar-utc-offset" step="0.5" min="-12" max="14" value="-3" placeholder="-3">
-                </div>
+            <div class="solar-header">
+                <h2>Controle Solar</h2>
+                <span class="solar-icon">☀</span>
             </div>
 
-            <div class="solar-section">
-                <h3>Data e horário</h3>
+            <div class="solar-content">
 
-                <div class="solar-field">
-                    <label for="solar-datetime">Data e horário local</label>
-                    <input type="datetime-local" id="solar-datetime">
+                <div class="solar-section">
+                    <h3>Localização</h3>
+
+                    <div class="solar-field">
+                        <label for="solar-latitude">Latitude</label>
+                        <input type="number" id="solar-latitude" placeholder="Ex.: -17.73" min="-90" max="90" step="any">
+                    </div>
+
+                    <div class="solar-field">
+                        <label for="solar-longitude">Longitude</label>
+                        <input type="number" id="solar-longitude" placeholder="Ex.: -49.10" min="-180" max="180" step="any">
+                    </div>
+                    <div class="solar-field">
+                        <label for="solar-utc-offset">Fuso horário (UTC)</label>
+                        <input type="number" id="solar-utc-offset" step="0.5" min="-12" max="14" value="-3" placeholder="-3">
+                    </div>
                 </div>
 
-                <button id="solar-apply" class="solar-apply">Aplicar configuração</button>
+                <div class="solar-section">
+                    <h3>Data e horário</h3>
 
-                <div class="solar-time-controls">
-                    <button id="solar-backward" title="Voltar uma hora">
+                    <div class="solar-field">
+                        <label for="solar-datetime">Data e horário local</label>
+                        <input type="datetime-local" id="solar-datetime">
+                    </div>
+
+                    <button id="solar-apply" class="solar-apply">Aplicar configuração</button>
+
+                    <div class="solar-time-controls">
+                        <button id="solar-backward" title="Voltar uma hora">
                     − 1 hora
                 </button>
 
-                    <button id="solar-forward" title="Avançar uma hora">
+                        <button id="solar-forward" title="Avançar uma hora">
                     + 1 hora
                 </button>
-                </div>
-            </div>
-
-            <div class="solar-section">
-                <h3>Posição do Sol</h3>
-
-                <div class="solar-information">
-                    <div>
-                        <span>Elevação</span>
-                        <strong id="solar-elevation">--</strong>
-                    </div>
-
-                    <div>
-                        <span>Azimute</span>
-                        <strong id="solar-azimuth">--</strong>
-                    </div>
-
-                    <div>
-                        <span>Condição</span>
-                        <strong id="solar-condition">Aguardando dados</strong>
                     </div>
                 </div>
+
+                <div class="solar-section">
+                    <h3>Posição do Sol</h3>
+
+                    <div class="solar-information">
+                        <div>
+                            <span>Elevação</span>
+                            <strong id="solar-elevation">--</strong>
+                        </div>
+
+                        <div>
+                            <span>Azimute</span>
+                            <strong id="solar-azimuth">--</strong>
+                        </div>
+
+                        <div>
+                            <span>Condição</span>
+                            <strong id="solar-condition">Aguardando dados</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="solar-map" class="solar-map"></div>
             </div>
 
-            <div class="solar-section">
-                <h3>Sombras</h3>
-
-                <label class="solar-toggle">
-                <input
-                    type="checkbox"
-                    id="solar-shadows"
-                    checked
-                >
-                <span>Ativar sombras</span>
-            </label>
-            </div>
-
-        </div>
-
-    </aside>
+        </aside>
+    </div>
 
     <script type="module" src="/src/main.js"></script>
 

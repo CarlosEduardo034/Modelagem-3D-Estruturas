@@ -43,7 +43,7 @@ canvas {
     align-items: center;
     gap: 15px;
     padding: 12px 16px;
-    background: white;
+    background: rgb(248, 248, 248);
     border-radius: 10px;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
     pointer-events: auto;
@@ -299,10 +299,11 @@ canvas {
 
 .solar-panel {
     position: fixed;
-    top: 90px;
-    left: 20px;
-    width: 280px;
-    max-height: calc(100vh - 110px);
+    right: 20px;
+    bottom: 15px;
+    left: auto;
+    width: 50%;
+    height: 220px;
     z-index: 1200;
     display: flex;
     flex-direction: column;
@@ -315,56 +316,98 @@ canvas {
 }
 
 .solar-header {
+    width: 100%;
+    min-width: 0;
+    height: 30px;
+    min-height: 30px;
     display: flex;
+    flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 16px;
+    padding: 0 12px;
+    border-right: none;
     border-bottom: 1px solid #e5e5e5;
+    box-sizing: border-box;
 }
 
 .solar-header h2 {
-    font-size: 16px;
-    color: #333333;
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: #333;
 }
 
 .solar-icon {
-    font-size: 23px;
+    font-size: 16px;
     color: #e6a700;
 }
 
 .solar-content {
-    padding: 16px;
-    overflow-y: auto;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px;
+    overflow: hidden;
 }
 
 .solar-section {
-    margin-bottom: 22px;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    margin-bottom: 0;
+    padding: 5px 10px;
+    border-right: 1px solid #eeeeee;
+    box-sizing: border-box;
+}
+
+.solar-section:last-child {
+    border-right: none;
+}
+
+.solar-map {
+    flex: 1.5;
+    min-width: 0;
+    height: 100%;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #e8e8e8;
 }
 
 .solar-section h3 {
-    margin-bottom: 12px;
-    font-size: 13px;
+    margin-bottom: 10px;
+    font-size: 12px;
     color: #444444;
 }
 
 .solar-field {
     display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-bottom: 12px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 7px;
 }
 
 .solar-field label {
-    font-size: 12px;
+    font-size: 11px;
     color: #666666;
+    white-space: nowrap;
 }
 
 .solar-field input {
-    width: 100%;
-    padding: 9px;
+    width: 110px;
+    min-width: 0;
+    padding: 6px 7px;
     border: 1px solid #cccccc;
     border-radius: 6px;
-    font-size: 13px;
+    font-size: 12px;
     outline: none;
 }
 
@@ -374,12 +417,12 @@ canvas {
 
 .solar-apply {
     width: 100%;
-    padding: 10px;
+    padding: 7px;
     border: none;
     border-radius: 6px;
     background: #1976d2;
     color: #ffffff;
-    font-size: 13px;
+    font-size: 11px;
     cursor: pointer;
 }
 
@@ -389,19 +432,20 @@ canvas {
 
 .solar-time-controls {
     display: flex;
-    gap: 8px;
-    margin-top: 10px;
+    gap: 6px;
+    margin-top: 7px;
 }
 
 .solar-time-controls button {
     flex: 1;
-    padding: 9px 5px;
+    padding: 7px 4px;
     border: 1px solid #dddddd;
     border-radius: 6px;
     background: #f5f5f5;
     color: #333333;
-    font-size: 12px;
+    font-size: 11px;
     cursor: pointer;
+    white-space: nowrap;
 }
 
 .solar-time-controls button:hover {
@@ -411,7 +455,7 @@ canvas {
 .solar-information {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
 }
 
 .solar-information div {
@@ -451,7 +495,7 @@ canvas {
 .compass {
     position: fixed;
     right: 25px;
-    bottom: 25px;
+    bottom: 240px;
     width: 120px;
     height: 120px;
     z-index: 1100;
