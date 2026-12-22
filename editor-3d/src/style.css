@@ -62,6 +62,46 @@ canvas {
     background: #dddddd;
 }
 
+
+/* Controle do tamanho da área de trabalho */
+
+.grid-size-control {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 12px;
+    border-left: 1px solid #dddddd;
+}
+
+.grid-size-control label {
+    font-size: 13px;
+    color: #555555;
+    white-space: nowrap;
+}
+
+.grid-size-control input {
+    width: 75px;
+    padding: 9px 7px;
+    border: 1px solid #cccccc;
+    border-radius: 6px;
+    font-size: 13px;
+    outline: none;
+}
+
+.grid-size-control input:focus {
+    border-color: #1976d2;
+}
+
+.grid-size-control button {
+    padding: 9px 12px;
+    background: #1976d2;
+    color: white;
+}
+
+.grid-size-control button:hover {
+    background: #125ca8;
+}
+
 .toolbar button.active {
     background: #1976d2;
     color: white;

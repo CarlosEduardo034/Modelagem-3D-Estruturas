@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { scene } from './core/scene.js';
 import { camera } from './core/camera.js';
 import { renderer } from './core/renderer.js';
-import { adicionarIluminacao } from './core/lights.js';
+import { adicionarIluminacao, atualizarAreaSombras } from './core/lights.js';
 import { criarSistemaSolar } from './systems/solar-system.js';
 import { adicionarControles } from './controls/orbit.js';
 import { criarChao } from './objects/ground.js';
@@ -248,7 +248,77 @@ function atualizarCampoDataHora(data) {
         `${ano}-${mes}-${dia}T${horas}:${minutos}`;
 }
 
-criarChao(scene);
+// Área de trabalho
+let tamanhoArea = 30;
+let grupoChao = criarChao(scene, tamanhoArea);
+
+// Elementos do controle de área
+const campoTamanhoArea = document.querySelector('#grid-size');
+const botaoAplicarArea = document.querySelector('#apply-grid-size');
+
+if (!campoTamanhoArea || !botaoAplicarArea) {
+    throw new Error('Elementos do controle de área não encontrados.');
+}
+
+// Atualiza o tamanho da área de trabalho.
+function atualizarAreaTrabalho() {
+    const novoTamanho = Number(campoTamanhoArea.value);
+    const espacamentoGrade = 0.5;
+
+    if (
+        campoTamanhoArea.value.trim() === '' ||
+        !Number.isFinite(novoTamanho) ||
+        novoTamanho <= 0 ||
+        Math.abs(novoTamanho / espacamentoGrade -
+            Math.round(novoTamanho / espacamentoGrade)) > 0.000001
+    ) {
+        alert('Informe um tamanho positivo e múltiplo de 0,5 metro.');
+        campoTamanhoArea.value = tamanhoArea;
+        return;
+    }
+
+    if (novoTamanho === tamanhoArea) return;
+
+    // Cria o novo chão antes de remover o anterior.
+    let novoGrupoChao;
+
+    try {
+        novoGrupoChao = criarChao(scene, novoTamanho);
+    } catch (erro) {
+        console.error(erro);
+        alert('Não foi possível atualizar a área de trabalho.');
+        return;
+    }
+
+    // Remove o chão e a grade anteriores.
+    scene.remove(grupoChao);
+
+    grupoChao.traverse((objeto) => {
+        if (objeto.geometry) {
+            objeto.geometry.dispose();
+        }
+
+        if (objeto.material) {
+            const materiais = Array.isArray(objeto.material) ?
+                objeto.material : [objeto.material];
+
+            materiais.forEach((material) => material.dispose());
+        }
+    });
+
+    // Atualiza as referências da área de trabalho.
+    grupoChao = novoGrupoChao;
+    tamanhoArea = novoTamanho;
+
+    // Atualiza a cobertura das sombras.
+    atualizarAreaSombras(
+        iluminacao.directionalLight,
+        tamanhoArea
+    );
+}
+
+// Evento do botão Aplicar.
+botaoAplicarArea.addEventListener('click', atualizarAreaTrabalho);
 
 // Controles da câmera
 const controls = adicionarControles(camera, renderer);

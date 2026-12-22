@@ -1,15 +1,14 @@
-const LIMITE_MINIMO = -15;
-const LIMITE_MAXIMO = 15;
+// Não existem limites de criação.
+// O espaço de modelagem é livre.
+
+export function definirLimitesArea(tamanho) {
+    // Mantido temporariamente para compatibilidade.
+}
 
 export function estaDentroDaArea(ponto) {
-    return (
-        ponto.x >= LIMITE_MINIMO &&
-        ponto.x <= LIMITE_MAXIMO &&
-        ponto.z >= LIMITE_MINIMO &&
-        ponto.z <= LIMITE_MAXIMO
-    );
+    return true;
 }
 
 export function pontosDentroDaArea(pontos) {
-    return pontos.every(estaDentroDaArea);
+    return true;
 }

@@ -3,8 +3,6 @@ import { definirDadosObjeto } from '../systems/object-data.js';
 import { criarSistemaLinhasDimensao } from '../systems/dimension-lines.js';
 import { criarSistemaSnap } from '../systems/snap-system.js';
 import { atualizarInformacoesCriacao, ocultarInformacoesCriacao } from '../systems/creation-info.js';
-import { pontosDentroDaArea } from '../systems/creation-boundaries.js';
-import { estaDentroDaArea } from '../systems/creation-boundaries.js';
 
 export function criarFerramentaViga(
     scene,
@@ -109,37 +107,6 @@ export function criarFerramentaViga(
             eixoY,
             eixoZ
         };
-    }
-
-    function vigaDentroDaArea(inicio, fim) {
-        const direcao = fim.clone().sub(inicio);
-
-        if (direcao.length() === 0) return false;
-
-        direcao.normalize();
-
-        const orientacao = obterOrientacaoViga(direcao);
-
-        const eixoY = orientacao.eixoY;
-        const eixoZ = orientacao.eixoZ;
-
-        const metadeSecao = secaoPadrao / 2;
-
-        const pontos = [];
-
-        [inicio, fim].forEach(extremidade => {
-            for (const sinalY of[-1, 1]) {
-                for (const sinalZ of[-1, 1]) {
-                    const canto = extremidade.clone()
-                        .add(eixoY.clone().multiplyScalar(sinalY * metadeSecao))
-                        .add(eixoZ.clone().multiplyScalar(sinalZ * metadeSecao));
-
-                    pontos.push(canto);
-                }
-            }
-        });
-
-        return pontosDentroDaArea(pontos);
     }
 
     function atualizarMouse(event) {
@@ -249,12 +216,6 @@ export function criarFerramentaViga(
     function atualizarPreview(inicio, fim) {
         removerPreview();
 
-        if (!vigaDentroDaArea(inicio, fim)) {
-            linhasDimensao.limpar();
-            ocultarInformacoesCriacao();
-            return false;
-        }
-
         const novaViga = criarGeometria(inicio, fim);
 
         if (!novaViga) {
@@ -272,10 +233,6 @@ export function criarFerramentaViga(
     }
 
     function finalizarViga(inicio, fim) {
-        if (!vigaDentroDaArea(inicio, fim)) {
-            return false;
-        }
-
         const direcao = fim.clone().sub(inicio);
         const comprimento = direcao.length();
 
@@ -531,16 +488,6 @@ export function criarFerramentaViga(
                 );
             }
 
-            if (!estaDentroDaArea(pontoInicial)) {
-                ativar(false);
-
-                if (aoDesativar) {
-                    aoDesativar();
-                }
-
-                return;
-            }
-
             alturaReferenciaMouse = event.clientY;
             variacaoAltura = 0.5;
 
@@ -560,11 +507,6 @@ export function criarFerramentaViga(
 
                 const fim = pontoInicial.clone();
                 fim.y += altura;
-
-                if (!vigaDentroDaArea(pontoInicial, fim)) {
-                    cancelarPorLimite();
-                    return;
-                }
 
                 const finalizada = finalizarViga(
                     pontoInicial,
@@ -612,11 +554,6 @@ export function criarFerramentaViga(
 
             if (Math.sqrt(dx * dx + dy * dy + dz * dz) === 0) return;
 
-            if (!vigaDentroDaArea(pontoInicial, posicao)) {
-                cancelarPorLimite();
-                return;
-            }
-
             pontoFinal = posicao.clone();
 
             alturaReferenciaMouse = event.clientY;
@@ -638,11 +575,6 @@ export function criarFerramentaViga(
 
             if (!pontaFinalConectada) {
                 fim.y = nivelBase + variacaoAltura;
-            }
-
-            if (!vigaDentroDaArea(pontoInicial, fim)) {
-                cancelarPorLimite();
-                return;
             }
 
             const finalizada = finalizarViga(
@@ -678,14 +610,6 @@ export function criarFerramentaViga(
             }
 
             limparCriacao();
-        }
-    }
-
-    function cancelarPorLimite() {
-        ativar(false);
-
-        if (aoDesativar) {
-            aoDesativar();
         }
     }
 

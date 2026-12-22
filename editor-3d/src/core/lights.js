@@ -44,3 +44,16 @@ export function adicionarIluminacao(scene) {
         directionalLight
     };
 }
+
+// Atualiza a área de cobertura das sombras.
+export function atualizarAreaSombras(directionalLight, tamanhoArea) {
+    const metade = tamanhoArea / 2;
+    const camera = directionalLight.shadow.camera;
+
+    camera.left = -metade;
+    camera.right = metade;
+    camera.top = metade;
+    camera.bottom = -metade;
+
+    camera.updateProjectionMatrix();
+}

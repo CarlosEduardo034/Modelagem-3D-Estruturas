@@ -3,7 +3,6 @@ import { definirDadosObjeto } from '../systems/object-data.js';
 import { criarSistemaLinhasDimensao } from '../systems/dimension-lines.js';
 import { criarSistemaSnap } from '../systems/snap-system.js';
 import { atualizarInformacoesCriacao, ocultarInformacoesCriacao } from '../systems/creation-info.js';
-import { pontosDentroDaArea, estaDentroDaArea } from '../systems/creation-boundaries.js';
 
 export function criarFerramentaTriangulo(
     scene,
@@ -63,43 +62,6 @@ export function criarFerramentaTriangulo(
 
     function ajustarGrade(valor) {
         return Math.round(valor * 2) / 2;
-    }
-
-    function ripaDentroDaArea(inicio, fim) {
-        const direcao = fim.clone().sub(inicio);
-
-        if (direcao.length() === 0) return false;
-
-        direcao.normalize();
-
-        const rotacao = new THREE.Quaternion()
-            .setFromUnitVectors(
-                new THREE.Vector3(1, 0, 0),
-                direcao
-            );
-
-        const eixoY = new THREE.Vector3(0, 1, 0)
-            .applyQuaternion(rotacao);
-
-        const eixoZ = new THREE.Vector3(0, 0, 1)
-            .applyQuaternion(rotacao);
-
-        const metadeSecao = secaoPadrao / 2;
-        const pontos = [];
-
-        [inicio, fim].forEach(extremidade => {
-            for (const sinalY of[-1, 1]) {
-                for (const sinalZ of[-1, 1]) {
-                    const canto = extremidade.clone()
-                        .add(eixoY.clone().multiplyScalar(sinalY * metadeSecao))
-                        .add(eixoZ.clone().multiplyScalar(sinalZ * metadeSecao));
-
-                    pontos.push(canto);
-                }
-            }
-        });
-
-        return pontosDentroDaArea(pontos);
     }
 
     function atualizarMouse(event) {
@@ -242,18 +204,6 @@ export function criarFerramentaTriangulo(
             [C, A]
         ];
 
-        // Verifica se todas as ripas estão dentro da área.
-        const todasValidas = pecas.every(([inicio, fim]) =>
-            ripaDentroDaArea(inicio, fim)
-        );
-
-        if (!todasValidas) {
-            linhasDimensao.limpar();
-            ocultarInformacoesCriacao();
-            indicador.visible = false;
-            return false;
-        }
-
         pecas.forEach(([inicio, fim]) => {
             const ripa = criarRipa(
                 inicio,
@@ -326,12 +276,6 @@ export function criarFerramentaTriangulo(
             [B, C],
             [C, A]
         ];
-
-        const todasValidas = pecas.every(([inicio, fim]) =>
-            ripaDentroDaArea(inicio, fim)
-        );
-
-        if (!todasValidas) return false;
 
         finalizarRipa(A, B);
         finalizarRipa(B, C);
@@ -473,12 +417,6 @@ export function criarFerramentaTriangulo(
                     ajustarGrade(superficie.ponto.z)
                 );
             }
-
-            if (!estaDentroDaArea(pontoInicial)) {
-                cancelarPorLimite();
-                return;
-            }
-
             etapaCriacao = 1;
             return;
         }
@@ -516,16 +454,6 @@ export function criarFerramentaTriangulo(
 
             if (distancia === 0) return;
 
-            const baseValida = ripaDentroDaArea(
-                pontoInicial,
-                posicao
-            );
-
-            if (!baseValida) {
-                cancelarPorLimite();
-                return;
-            }
-
             pontoFinal = posicao.clone();
             pontoFinal.y = nivelBase;
 
@@ -540,11 +468,7 @@ export function criarFerramentaTriangulo(
         // Terceiro clique
         if (etapaCriacao === 2) {
             altura = calcularAltura(event);
-            const finalizado = finalizarTriangulo();
-
-            if (!finalizado) {
-                cancelarPorLimite();
-            }
+            finalizarTriangulo();
         }
     }
 
@@ -553,14 +477,6 @@ export function criarFerramentaTriangulo(
 
         if (!valor) {
             limparCriacao();
-        }
-    }
-
-    function cancelarPorLimite() {
-        ativar(false);
-
-        if (aoDesativar) {
-            aoDesativar();
         }
     }
 

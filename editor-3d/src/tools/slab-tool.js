@@ -4,7 +4,6 @@ import { criarSistemaLinhasDimensao } from '../systems/dimension-lines.js';
 import { criarSistemaSnap } from '../systems/snap-system.js';
 import { criarMaterialLaje, descartarMaterialParede } from '../systems/wall-materials.js';
 import { atualizarInformacoesCriacao, ocultarInformacoesCriacao } from '../systems/creation-info.js';
-import { estaDentroDaArea, pontosDentroDaArea } from '../systems/creation-boundaries.js';
 
 export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies, aoDesativar = null) {
     const raycaster = new THREE.Raycaster();
@@ -157,32 +156,11 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
         );
     }
 
-    function lajeDentroDaArea(inicio, fim) {
-        const minimoX = Math.min(inicio.x, fim.x);
-        const maximoX = Math.max(inicio.x, fim.x);
-
-        const minimoZ = Math.min(inicio.z, fim.z);
-        const maximoZ = Math.max(inicio.z, fim.z);
-
-        const cantos = [
-            new THREE.Vector3(minimoX, nivelBase, minimoZ),
-            new THREE.Vector3(minimoX, nivelBase, maximoZ),
-            new THREE.Vector3(maximoX, nivelBase, minimoZ),
-            new THREE.Vector3(maximoX, nivelBase, maximoZ)
-        ];
-
-        return pontosDentroDaArea(cantos);
-    }
-
     function atualizarPreview(inicio, fim, espessura) {
         const comprimento = Math.abs(fim.x - inicio.x);
         const largura = Math.abs(fim.z - inicio.z);
 
-        if (
-            comprimento === 0 ||
-            largura === 0 ||
-            !lajeDentroDaArea(inicio, fim)
-        ) {
+        if (comprimento === 0 || largura === 0) {
             removerPreview();
             return false;
         }
@@ -215,11 +193,7 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
         const comprimento = Math.abs(fim.x - inicio.x);
         const largura = Math.abs(fim.z - inicio.z);
 
-        if (
-            comprimento === 0 ||
-            largura === 0 ||
-            !lajeDentroDaArea(inicio, fim)
-        ) {
+        if (comprimento === 0 || largura === 0) {
             return false;
         }
 
@@ -503,10 +477,6 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
 
                 if (!posicao) return;
 
-                if (!lajeDentroDaArea(pontoInicial, posicao)) {
-                    return;
-                }
-
                 if (
                     Math.abs(posicao.x - pontoInicial.x) === 0 ||
                     Math.abs(posicao.z - pontoInicial.z) === 0
@@ -584,16 +554,6 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
                 );
             }
 
-            if (!estaDentroDaArea(pontoInicial)) {
-                ativar(false);
-
-                if (aoDesativar) {
-                    aoDesativar();
-                }
-
-                return;
-            }
-
             plano.constant = -nivelBase;
 
             etapaCriacao = 1;
@@ -606,10 +566,6 @@ export function criarFerramentaLaje(scene, camera, renderer, sistemaSuperficies,
             const posicao = obterPosicaoComSnap(event);
 
             if (!posicao) return;
-
-            if (!lajeDentroDaArea(pontoInicial, posicao)) {
-                return;
-            }
 
             if (
                 Math.abs(posicao.x - pontoInicial.x) === 0 ||

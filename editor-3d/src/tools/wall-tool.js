@@ -4,7 +4,6 @@ import { criarSistemaLinhasDimensao } from '../systems/dimension-lines.js';
 import { criarSistemaSnap } from '../systems/snap-system.js';
 import { criarMaterialParede } from '../systems/wall-materials.js';
 import { atualizarInformacoesCriacao, ocultarInformacoesCriacao } from '../systems/creation-info.js';
-import { estaDentroDaArea, pontosDentroDaArea } from '../systems/creation-boundaries.js';
 
 export function criarFerramentaParede(scene, camera, renderer, controls, sistemaSuperficies, aoDesativar = null) {
     const raycaster = new THREE.Raycaster();
@@ -124,44 +123,6 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
         return Math.max(0.5, ajustarGrade(altura));
     }
 
-    function paredeDentroDaArea(inicio, fim, espessura) {
-        const dx = fim.x - inicio.x;
-        const dz = fim.z - inicio.z;
-
-        const comprimento = Math.sqrt(dx * dx + dz * dz);
-
-        if (comprimento === 0) return false;
-
-        const direcaoX = dx / comprimento;
-        const direcaoZ = dz / comprimento;
-
-        const perpendicularX = -direcaoZ;
-        const perpendicularZ = direcaoX;
-
-        const metadeEspessura = espessura / 2;
-
-        const cantos = [
-            inicio.clone().add(new THREE.Vector3(
-                perpendicularX * metadeEspessura,
-                0,
-                perpendicularZ * metadeEspessura
-            )),
-            inicio.clone().add(new THREE.Vector3(-perpendicularX * metadeEspessura,
-                0, -perpendicularZ * metadeEspessura
-            )),
-            fim.clone().add(new THREE.Vector3(
-                perpendicularX * metadeEspessura,
-                0,
-                perpendicularZ * metadeEspessura
-            )),
-            fim.clone().add(new THREE.Vector3(-perpendicularX * metadeEspessura,
-                0, -perpendicularZ * metadeEspessura
-            ))
-        ];
-
-        return pontosDentroDaArea(cantos);
-    }
-
     function atualizarPainelParede(inicio, fim, altura) {
         const dx = fim.x - inicio.x;
         const dz = fim.z - inicio.z;
@@ -198,12 +159,6 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
             paredeEmEdicao.userData.espessura :
             espessuraPadrao;
 
-        if (!paredeDentroDaArea(inicio, fim, espessura)) {
-            removerPreview();
-            linhasDimensao.limpar();
-            return;
-        }
-
         removerPreview();
 
         const geometria = new THREE.BoxGeometry(
@@ -234,10 +189,6 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
         const espessura = paredeEmEdicao ?
             paredeEmEdicao.userData.espessura :
             espessuraPadrao;
-
-        if (!paredeDentroDaArea(inicio, fim, espessura)) {
-            return false;
-        }
 
         const geometria = new THREE.BoxGeometry(
             comprimento,
@@ -509,28 +460,10 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
             if (etapaEdicao === 0) {
                 if (!posicao) return;
 
-                if (!estaDentroDaArea(posicao)) {
-                    ativar(false);
-
-                    if (aoDesativar) {
-                        aoDesativar();
-                    }
-
-                    return;
-                }
-
                 const dx = posicao.x - pontoInicial.x;
                 const dz = posicao.z - pontoInicial.z;
 
                 if (Math.sqrt(dx * dx + dz * dz) === 0) return;
-
-                if (!paredeDentroDaArea(
-                        pontoInicial,
-                        posicao,
-                        paredeEmEdicao.userData.espessura
-                    )) {
-                    return;
-                }
 
                 pontoFinal = posicao.clone();
 
@@ -597,17 +530,6 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
                 );
             }
 
-            // Verifica se o primeiro ponto está dentro da área
-            if (!estaDentroDaArea(pontoInicial)) {
-                ativar(false);
-
-                if (aoDesativar) {
-                    aoDesativar();
-                }
-
-                return;
-            }
-
             plano.constant = -nivelBase;
 
             etapaCriacao = 1;
@@ -622,14 +544,6 @@ export function criarFerramentaParede(scene, camera, renderer, controls, sistema
             const dz = posicao.z - pontoInicial.z;
 
             if (Math.sqrt(dx * dx + dz * dz) === 0) return;
-
-            if (!paredeDentroDaArea(
-                    pontoInicial,
-                    posicao,
-                    espessuraPadrao
-                )) {
-                return;
-            }
 
             pontoFinal = posicao;
 

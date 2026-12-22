@@ -150,6 +150,7 @@ export function criarFerramentaTelhado(scene, camera, renderer, aoAtualizarStatu
         }
 
         if (lista.length !== 3) return;
+
         const geometria = criarGeometria(lista);
 
         preview = new THREE.Mesh(
